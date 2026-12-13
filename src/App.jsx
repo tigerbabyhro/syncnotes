@@ -1,14 +1,37 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
 import {
-  Plus, Minus, Archive, LayoutGrid, StickyNote, LogOut, Trash2, RotateCcw,
-  Clock, Undo2, Redo2, PenTool, MousePointer, FolderPlus, GripVertical,
-  Settings, WifiOff, Layers, Bold, Italic, Underline, ChevronDown
+  Plus,
+  Minus,
+  Archive,
+  LayoutGrid,
+  StickyNote,
+  LogOut,
+  Trash2,
+  RotateCcw,
+  Clock,
+  Undo2,
+  Redo2,
+  PenTool,
+  MousePointer,
+  FolderPlus,
+  GripVertical,
+  Settings,
+  WifiOff,
+  Layers,
+  Bold,
+  Italic,
+  Underline,
+  ChevronDown,
+  Sparkles,
+  Image as ImageIcon,
+  Cloud,
+  ZoomIn,
 } from 'lucide-react';
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-const defaultBoardData = () => ({ notes: [], strokes: [] });
+const defaultBoardData = () => ({ notes: [], strokes: [], images: [] });
 
 const defaultTableData = () => ({
   colHeaders: ['Column 1', 'Column 2', 'Column 3'],
@@ -16,25 +39,67 @@ const defaultTableData = () => ({
   cells: {},
   cellColors: {},
   textColor: '#111827',
-  fontSize: 14
+  fontSize: 14,
 });
 
 const initialWorkspace = () => ({
   groups: [],
   tabs: [
-    { id: 'tab-board-1', title: 'Main Board', type: 'board', groupId: null, data: defaultBoardData() },
-    { id: 'tab-table-1', title: '7×3 Table', type: 'table', groupId: null, data: defaultTableData() }
+    {
+      id: 'tab-board-1',
+      title: 'Main Board',
+      type: 'board',
+      groupId: null,
+      data: defaultBoardData(),
+    },
+    {
+      id: 'tab-table-1',
+      title: '7×3 Table',
+      type: 'table',
+      groupId: null,
+      data: defaultTableData(),
+    },
   ],
-  archive: []
+  archive: [],
 });
 
-const clampZoom = (val) => Math.min(5.0, Math.max(0.25, Number(val.toFixed(3))));
+const clampZoom = (val) =>
+  Math.min(5.0, Math.max(0.25, Number(val.toFixed(3))));
+const clampFontSize = (val) =>
+  Math.min(100, Math.max(4, Number.isFinite(Number(val)) ? Number(val) : 14));
 
 const PRESET_NOTE_COLORS = [
   { label: 'Yellow', value: '#fef08a' },
   { label: 'Green', value: '#bbf7d0' },
   { label: 'Blue', value: '#bfdbfe' },
-  { label: 'Red', value: '#fecaca' }
+  { label: 'Red', value: '#fecaca' },
+];
+
+const SHOWCASE_FEATURES = [
+  {
+    badge: 'Infinite Canvas & Ink',
+    title: 'Pin Notes, Paste Images & Sketch Freely',
+    description:
+      'Arrange color-coded sticky notes, drop pasted screenshots or reference images anywhere on the board, and draw freehand strokes at up to 500% zoom.',
+    accent: '#ff2e63',
+    icon: StickyNote,
+  },
+  {
+    badge: 'Structured Grids',
+    title: 'Multi-Row & Column Tables With Cell Fills',
+    description:
+      'Build custom tables alongside your boards, color individual cells or headers, and scale text anywhere from tiny 4px labels up to massive 100px headers.',
+    accent: '#e11d9c',
+    icon: LayoutGrid,
+  },
+  {
+    badge: 'Resilient Sync',
+    title: 'Offline-First Cache With Cloud Backup',
+    description:
+      'Keep working smoothly on a phone, tablet, or laptop with local caching, undo/redo history, tab groups, and automatic cloud sync when back online.',
+    accent: '#be185d',
+    icon: Cloud,
+  },
 ];
 
 const noteToHtml = (note) => {
@@ -42,7 +107,9 @@ const noteToHtml = (note) => {
   return (note.content || '')
     .split('\n')
     .map((line) =>
-      line ? `<div>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>` : '<div><br></div>'
+      line
+        ? `<div>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`
+        : '<div><br></div>'
     )
     .join('');
 };
@@ -54,7 +121,7 @@ function StickyNoteEditor({
   onFocusNote,
   onInputNote,
   onKeyDownNote,
-  onBlurNote
+  onBlurNote,
 }) {
   const elRef = useRef(null);
   const targetHtml = noteToHtml(note);
@@ -82,8 +149,12 @@ function StickyNoteEditor({
       spellCheck={false}
       data-sticky-editor="true"
       onPointerDown={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
-      onTouchMove={(e) => e.stopPropagation()}
+      onTouchStart={(e) => {
+        if (e.touches.length < 2) e.stopPropagation();
+      }}
+      onTouchMove={(e) => {
+        if (e.touches.length < 2) e.stopPropagation();
+      }}
       onFocus={(e) => onFocusNote(e, note)}
       onInput={(e) => onInputNote(e, note)}
       onKeyDown={(e) => onKeyDownNote(e, note)}
@@ -92,7 +163,7 @@ function StickyNoteEditor({
         ...styles.noteRichEditor,
         padding: editorPadding,
         color: note.text_color,
-        fontSize: note.font_size
+        fontSize: note.font_size,
       }}
     />
   );
@@ -106,7 +177,9 @@ const parsePointsList = (stroke) => {
         .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
         .map(([x, y]) => ({ x, y }));
     }
-    return stroke.points.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+    return stroke.points.filter(
+      (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)
+    );
   }
   if (typeof stroke.pointsStr === 'string' && stroke.pointsStr.trim()) {
     return stroke.pointsStr
@@ -122,7 +195,10 @@ const parsePointsList = (stroke) => {
 const getStrokeBounds = (stroke) => {
   const pts = parsePointsList(stroke);
   if (!pts.length) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   for (const p of pts) {
     if (p.x < minX) minX = p.x;
     if (p.y < minY) minY = p.y;
@@ -136,12 +212,12 @@ const translateStroke = (stroke, dx, dy) => {
   const pts = parsePointsList(stroke);
   const shifted = pts.map((p) => ({
     x: Math.max(0, Math.round(p.x + dx)),
-    y: Math.max(0, Math.round(p.y + dy))
+    y: Math.max(0, Math.round(p.y + dy)),
   }));
   return {
     ...stroke,
     points: shifted.map((p) => `${p.x},${p.y}`),
-    pointsStr: shifted.map((p) => `${p.x},${p.y}`).join(' ')
+    pointsStr: shifted.map((p) => `${p.x},${p.y}`).join(' '),
   };
 };
 
@@ -151,10 +227,24 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [activeFeatureIdx, setActiveFeatureIdx] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setActiveFeatureIdx((prev) => (prev + 1) % SHOWCASE_FEATURES.length);
+    }, 3600);
+    return () => clearInterval(timer);
+  }, []);
 
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
+  const [isCompactToolbar, setIsCompactToolbar] = useState(
+    () => window.innerWidth <= 900
+  );
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth <= 768);
+    const onResize = () => {
+      setIsMobile(window.innerWidth <= 768);
+      setIsCompactToolbar(window.innerWidth <= 900);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -182,6 +272,10 @@ export default function App() {
   const selectedStrokeIdsRef = useRef([]);
   selectedStrokeIdsRef.current = selectedStrokeIds;
 
+  const [selectedImageIds, setSelectedImageIds] = useState([]);
+  const selectedImageIdsRef = useRef([]);
+  selectedImageIdsRef.current = selectedImageIds;
+
   const [renamingNoteId, setRenamingNoteId] = useState(null);
   const [noteTitleDraft, setNoteTitleDraft] = useState('');
   const [selectedCellKey, setSelectedCellKey] = useState(null);
@@ -197,8 +291,12 @@ export default function App() {
   const longPressOrigin = useRef(null);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [pendingSync, setPendingSync] = useState(() => localStorage.getItem('syncnotes_dirty') === 'true');
-  const [offlinePolicy, setOfflinePolicy] = useState(() => localStorage.getItem('syncnotes_policy') || 'overwrite');
+  const [pendingSync, setPendingSync] = useState(
+    () => localStorage.getItem('syncnotes_dirty') === 'true'
+  );
+  const [offlinePolicy, setOfflinePolicy] = useState(
+    () => localStorage.getItem('syncnotes_policy') || 'overwrite'
+  );
   const [lastSavedAt, setLastSavedAt] = useState(() => {
     try {
       return localStorage.getItem('syncnotes_last_saved') || null;
@@ -228,9 +326,12 @@ export default function App() {
   const rgbColorInputRef = useRef(null);
 
   const noteRefs = useRef({});
+  const imageRefs = useRef({});
   const dragState = useRef(null);
+  const imageDragState = useRef(null);
   const strokeDragState = useRef(null);
   const resizeState = useRef(null);
+  const imageResizeState = useRef(null);
   const dragRaf = useRef(null);
   const activeStrokeRef = useRef(null);
   const livePolylineRef = useRef(null);
@@ -267,8 +368,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => setSession(session));
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => subscription.unsubscribe();
   }, []);
 
@@ -286,7 +391,11 @@ export default function App() {
     setIsSyncingNow(true);
     const { error } = await supabase
       .from('user_workspaces')
-      .upsert({ user_id: userId, data: payloadWs, updated_at: new Date().toISOString() });
+      .upsert({
+        user_id: userId,
+        data: payloadWs,
+        updated_at: new Date().toISOString(),
+      });
     isSavingRef.current = false;
     setIsSyncingNow(false);
 
@@ -319,7 +428,10 @@ export default function App() {
         .eq('user_id', userId)
         .maybeSingle();
 
-      if (saveSeqRef.current > completedSaveSeqRef.current || Date.now() - lastLocalEditRef.current < 1500) {
+      if (
+        saveSeqRef.current > completedSaveSeqRef.current ||
+        Date.now() - lastLocalEditRef.current < 1500
+      ) {
         return;
       }
 
@@ -348,7 +460,9 @@ export default function App() {
       if (curSession?.user) {
         const dirty = localStorage.getItem('syncnotes_dirty') === 'true';
         const pol = localStorage.getItem('syncnotes_policy') || 'overwrite';
-        const latestLocal = JSON.parse(localStorage.getItem('syncnotes_ws_cache') || 'null') || wsRef.current;
+        const latestLocal =
+          JSON.parse(localStorage.getItem('syncnotes_ws_cache') || 'null') ||
+          wsRef.current;
         syncWithCloud(curSession.user.id, latestLocal, dirty, pol);
       }
     };
@@ -369,7 +483,12 @@ export default function App() {
       .channel('ws-sync')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'user_workspaces', filter: `user_id=eq.${session.user.id}` },
+        {
+          event: '*',
+          schema: 'public',
+          table: 'user_workspaces',
+          filter: `user_id=eq.${session.user.id}`,
+        },
         (payload) => {
           const dirty = localStorage.getItem('syncnotes_dirty') === 'true';
           const activeEl = document.activeElement;
@@ -385,11 +504,17 @@ export default function App() {
           }
           if (payload.new?.data?.tabs) {
             setWs(payload.new.data);
-            localStorage.setItem('syncnotes_ws_cache', JSON.stringify(payload.new.data));
+            localStorage.setItem(
+              'syncnotes_ws_cache',
+              JSON.stringify(payload.new.data)
+            );
             if (payload.new.updated_at) {
               setLastSavedAt(payload.new.updated_at);
               try {
-                localStorage.setItem('syncnotes_last_saved', payload.new.updated_at);
+                localStorage.setItem(
+                  'syncnotes_last_saved',
+                  payload.new.updated_at
+                );
               } catch {}
             }
           }
@@ -424,7 +549,10 @@ export default function App() {
 
   const persistWs = (updaterOrNextWs) => {
     setWs((prev) => {
-      const nextWs = typeof updaterOrNextWs === 'function' ? updaterOrNextWs(prev) : updaterOrNextWs;
+      const nextWs =
+        typeof updaterOrNextWs === 'function'
+          ? updaterOrNextWs(prev)
+          : updaterOrNextWs;
       wsRef.current = nextWs;
       scheduleCloudSave(nextWs);
       return nextWs;
@@ -441,15 +569,18 @@ export default function App() {
           const entry = prevHist[tabId] || { past: [], future: [] };
           return {
             ...prevHist,
-            [tabId]: { past: [...entry.past.slice(-29), tab.data], future: [] }
+            [tabId]: { past: [...entry.past.slice(-29), tab.data], future: [] },
           };
         });
       }
 
-      const nextData = typeof updater === 'function' ? updater(tab.data) : updater;
+      const nextData =
+        typeof updater === 'function' ? updater(tab.data) : updater;
       const nextWs = {
         ...prevWs,
-        tabs: prevWs.tabs.map((t) => (t.id === tabId ? { ...t, data: nextData } : t))
+        tabs: prevWs.tabs.map((t) =>
+          t.id === tabId ? { ...t, data: nextData } : t
+        ),
       };
       wsRef.current = nextWs;
       scheduleCloudSave(nextWs);
@@ -468,13 +599,15 @@ export default function App() {
       ...prev,
       [activeTabId]: {
         past: entry.past.slice(0, -1),
-        future: [tab.data, ...entry.future]
-      }
+        future: [tab.data, ...entry.future],
+      },
     }));
 
     persistWs((prevWs) => ({
       ...prevWs,
-      tabs: prevWs.tabs.map((t) => (t.id === activeTabId ? { ...t, data: previous } : t))
+      tabs: prevWs.tabs.map((t) =>
+        t.id === activeTabId ? { ...t, data: previous } : t
+      ),
     }));
   };
 
@@ -489,13 +622,15 @@ export default function App() {
       ...prev,
       [activeTabId]: {
         past: [...entry.past, tab.data],
-        future: entry.future.slice(1)
-      }
+        future: entry.future.slice(1),
+      },
     }));
 
     persistWs((prevWs) => ({
       ...prevWs,
-      tabs: prevWs.tabs.map((t) => (t.id === activeTabId ? { ...t, data: next } : t))
+      tabs: prevWs.tabs.map((t) =>
+        t.id === activeTabId ? { ...t, data: next } : t
+      ),
     }));
   };
 
@@ -512,8 +647,10 @@ export default function App() {
       setZoom(nextZoom);
       requestAnimationFrame(() => {
         if (canvasRef.current) {
-          canvasRef.current.scrollLeft = centerX * ratio - canvasRef.current.clientWidth / 2;
-          canvasRef.current.scrollTop = centerY * ratio - canvasRef.current.clientHeight / 2;
+          canvasRef.current.scrollLeft =
+            centerX * ratio - canvasRef.current.clientWidth / 2;
+          canvasRef.current.scrollTop =
+            centerY * ratio - canvasRef.current.clientHeight / 2;
         }
       });
     } else {
@@ -527,10 +664,17 @@ export default function App() {
 
     const noteIdsToArchive = new Set(selectedNoteIdsRef.current);
     const strokeIdsToRemove = new Set(selectedStrokeIdsRef.current);
-    if (noteIdsToArchive.size === 0 && strokeIdsToRemove.size === 0) return;
+    const imageIdsToRemove = new Set(selectedImageIdsRef.current);
+    if (
+      noteIdsToArchive.size === 0 &&
+      strokeIdsToRemove.size === 0 &&
+      imageIdsToRemove.size === 0
+    )
+      return;
 
     const notes = tab.data.notes || [];
     const strokes = tab.data.strokes || [];
+    const images = tab.data.images || [];
 
     const archivedNotes = notes
       .filter((n) => noteIdsToArchive.has(n.id))
@@ -541,15 +685,15 @@ export default function App() {
         originTabTitle: tab.title,
         edit_history: [
           ...(n.edit_history || []),
-          { time: new Date().toLocaleString(), change: 'Moved to archive' }
-        ]
+          { time: new Date().toLocaleString(), change: 'Moved to archive' },
+        ],
       }));
 
     setHistoryMap((prev) => {
       const entry = prev[tab.id] || { past: [], future: [] };
       return {
         ...prev,
-        [tab.id]: { past: [...entry.past.slice(-29), tab.data], future: [] }
+        [tab.id]: { past: [...entry.past.slice(-29), tab.data], future: [] },
       };
     });
 
@@ -562,31 +706,127 @@ export default function App() {
               data: {
                 ...t.data,
                 notes: notes.filter((n) => !noteIdsToArchive.has(n.id)),
-                strokes: strokes.filter((s) => !strokeIdsToRemove.has(s.id))
-              }
+                strokes: strokes.filter((s) => !strokeIdsToRemove.has(s.id)),
+                images: images.filter((img) => !imageIdsToRemove.has(img.id)),
+              },
             }
           : t
       ),
-      archive: [...archivedNotes, ...prev.archive]
+      archive: [...archivedNotes, ...prev.archive],
     }));
 
     setSelectedNoteIds([]);
     setSelectedStrokeIds([]);
+    setSelectedImageIds([]);
     setNoteActionPopup(null);
   };
+
+  useEffect(() => {
+    const onPaste = (e) => {
+      if (!sessionRef.current) return;
+      const curTab = wsRef.current.tabs.find((t) => t.id === activeTabId);
+      if (!curTab || curTab.type !== 'board') return;
+
+      const tag = document.activeElement?.tagName;
+      const isStickyEditor =
+        document.activeElement?.dataset?.stickyEditor === 'true';
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || isStickyEditor) return;
+
+      const items = e.clipboardData?.items;
+      if (!items || items.length === 0) return;
+
+      const imageFiles = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) imageFiles.push(file);
+        }
+      }
+
+      if (imageFiles.length === 0) return;
+      e.preventDefault();
+
+      const z = zoomRef.current;
+      const canvasEl = canvasRef.current;
+      const baseX = canvasEl
+        ? Math.max(
+            24,
+            Math.round(
+              (canvasEl.scrollLeft + canvasEl.clientWidth / 2) / z - 140
+            )
+          )
+        : 60;
+      const baseY = canvasEl
+        ? Math.max(
+            24,
+            Math.round(
+              (canvasEl.scrollTop + canvasEl.clientHeight / 2) / z - 110
+            )
+          )
+        : 60;
+
+      imageFiles.forEach((file, idx) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = reader.result;
+          if (typeof dataUrl !== 'string') return;
+
+          const probe = new Image();
+          probe.onload = () => {
+            const natW = probe.naturalWidth || 320;
+            const natH = probe.naturalHeight || 220;
+            const maxInit = 340;
+            const ratio = Math.min(1, maxInit / Math.max(natW, natH));
+            const width = Math.max(100, Math.round(natW * ratio));
+            const height = Math.max(80, Math.round(natH * ratio));
+            const imgId = 'img-' + uid();
+
+            const newImg = {
+              id: imgId,
+              title: file.name || 'Pasted Image',
+              src: dataUrl,
+              pos_x: baseX + idx * 28,
+              pos_y: baseY + idx * 28,
+              width,
+              height,
+            };
+
+            commitTabData(curTab.id, (d) => ({
+              ...d,
+              images: [...(d.images || []), newImg],
+            }));
+            setSelectedImageIds([imgId]);
+            setSelectedNoteIds([]);
+            setSelectedStrokeIds([]);
+            setToolMode('select');
+          };
+          probe.src = dataUrl;
+        };
+        reader.readAsDataURL(file);
+      });
+    };
+
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [activeTabId]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
       if (activeTabId === 'archive') return;
       const tag = document.activeElement?.tagName;
-      const isStickyEditor = document.activeElement?.dataset?.stickyEditor === 'true';
-      const isEditingText = tag === 'TEXTAREA' || tag === 'INPUT' || isStickyEditor;
+      const isStickyEditor =
+        document.activeElement?.dataset?.stickyEditor === 'true';
+      const isEditingText =
+        tag === 'TEXTAREA' || tag === 'INPUT' || isStickyEditor;
 
       if (!isEditingText && e.key === 'Backspace') {
         const curTab = wsRef.current.tabs.find((t) => t.id === activeTabId);
         if (
           curTab?.type === 'board' &&
-          (selectedNoteIdsRef.current.length > 0 || selectedStrokeIdsRef.current.length > 0)
+          (selectedNoteIdsRef.current.length > 0 ||
+            selectedStrokeIdsRef.current.length > 0 ||
+            selectedImageIdsRef.current.length > 0)
         ) {
           e.preventDefault();
           archiveSelectedItems();
@@ -596,12 +836,17 @@ export default function App() {
 
       if (isEditingText) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === 'z' &&
+        !e.shiftKey
+      ) {
         e.preventDefault();
         handleUndo();
       } else if (
         (e.ctrlKey || e.metaKey) &&
-        (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))
+        (e.key.toLowerCase() === 'y' ||
+          (e.shiftKey && e.key.toLowerCase() === 'z'))
       ) {
         e.preventDefault();
         handleRedo();
@@ -644,7 +889,7 @@ export default function App() {
         tabId: dr.tabId,
         offsetX: dx,
         dropTargetId,
-        dropSide
+        dropSide,
       });
     };
 
@@ -689,18 +934,26 @@ export default function App() {
       tabId: tab.id,
       startX: e.clientX,
       startY: e.clientY,
-      active: false
+      active: false,
     };
   };
 
   const keepFocusIfEnabled = (e) => {
     if (!keepKeyboard) return;
     const nextTarget = e.relatedTarget;
-    if (nextTarget && (nextTarget.tagName === 'INPUT' || nextTarget.tagName === 'TEXTAREA' || nextTarget.tagName === 'SELECT')) {
+    if (
+      nextTarget &&
+      (nextTarget.tagName === 'INPUT' ||
+        nextTarget.tagName === 'TEXTAREA' ||
+        nextTarget.tagName === 'SELECT')
+    ) {
       return;
     }
     setTimeout(() => {
-      if (lastFocusedInput.current && document.body.contains(lastFocusedInput.current)) {
+      if (
+        lastFocusedInput.current &&
+        document.body.contains(lastFocusedInput.current)
+      ) {
         lastFocusedInput.current.focus();
       }
     }, 10);
@@ -712,7 +965,7 @@ export default function App() {
       const rect = addBtnRef.current.getBoundingClientRect();
       setAddMenuPos({
         top: Math.min(window.innerHeight - 100, rect.bottom + 6),
-        left: Math.min(window.innerWidth - 185, Math.max(8, rect.left))
+        left: Math.min(window.innerWidth - 185, Math.max(8, rect.left)),
       });
     }
     setShowAddMenu((prev) => !prev);
@@ -726,7 +979,7 @@ export default function App() {
       title: type === 'board' ? `Board ${count}` : `Table ${count}`,
       type,
       groupId: null,
-      data: type === 'board' ? defaultBoardData() : defaultTableData()
+      data: type === 'board' ? defaultBoardData() : defaultTableData(),
     };
     persistWs((prev) => ({ ...prev, tabs: [...prev.tabs, newTab] }));
     setActiveTabId(id);
@@ -741,9 +994,11 @@ export default function App() {
         id: groupId,
         name: 'Group',
         color: colors[prev.groups.length % colors.length],
-        collapsed: false
+        collapsed: false,
       };
-      const nextTabs = prev.tabs.map((t) => (t.id === tabId ? { ...t, groupId } : t));
+      const nextTabs = prev.tabs.map((t) =>
+        t.id === tabId ? { ...t, groupId } : t
+      );
       return { ...prev, groups: [...prev.groups, newGroup], tabs: nextTabs };
     });
     setContextMenu(null);
@@ -759,14 +1014,19 @@ export default function App() {
             originTabTitle: tab.title,
             edit_history: [
               ...(n.edit_history || []),
-              { time: new Date().toLocaleString(), change: `Tab "${tab.title}" deleted` }
-            ]
+              {
+                time: new Date().toLocaleString(),
+                change: `Tab "${tab.title}" deleted`,
+              },
+            ],
           }))
         : [];
 
     persistWs((prev) => {
       const nextTabs = prev.tabs.filter((t) => t.id !== tab.id);
-      const usedGroups = new Set(nextTabs.map((t) => t.groupId).filter(Boolean));
+      const usedGroups = new Set(
+        nextTabs.map((t) => t.groupId).filter(Boolean)
+      );
       const nextGroups = prev.groups.filter((g) => usedGroups.has(g.id));
       if (activeTabId === tab.id) {
         setActiveTabId(nextTabs[0]?.id || 'archive');
@@ -775,7 +1035,7 @@ export default function App() {
         ...prev,
         tabs: nextTabs,
         groups: nextGroups,
-        archive: [...archivedItems, ...prev.archive]
+        archive: [...archivedItems, ...prev.archive],
       };
     });
     setConfirmDeleteTab(null);
@@ -798,15 +1058,26 @@ export default function App() {
       pos_y: 24,
       width: 220,
       height: 220,
-      edit_history: [{ time: new Date().toLocaleString(), change: 'Created note' }]
+      edit_history: [
+        { time: new Date().toLocaleString(), change: 'Created note' },
+      ],
     };
-    commitTabData(activeTab.id, (d) => ({ ...d, notes: [...(d.notes || []), newNote] }));
+    commitTabData(activeTab.id, (d) => ({
+      ...d,
+      notes: [...(d.notes || []), newNote],
+    }));
     setSelectedNoteIds([newNote.id]);
     setSelectedStrokeIds([]);
+    setSelectedImageIds([]);
   };
 
   const updateSelectedNotes = (updates, logText, recordHistory = true) => {
-    if (!activeTab || activeTab.type !== 'board' || selectedNoteIds.length === 0) return;
+    if (
+      !activeTab ||
+      activeTab.type !== 'board' ||
+      selectedNoteIds.length === 0
+    )
+      return;
     const targetSet = new Set(selectedNoteIds);
     commitTabData(
       activeTab.id,
@@ -815,10 +1086,13 @@ export default function App() {
         notes: (d.notes || []).map((n) => {
           if (!targetSet.has(n.id)) return n;
           const hist = logText
-            ? [...(n.edit_history || []), { time: new Date().toLocaleString(), change: logText }]
+            ? [
+                ...(n.edit_history || []),
+                { time: new Date().toLocaleString(), change: logText },
+              ]
             : n.edit_history;
           return { ...n, ...updates, edit_history: hist };
-        })
+        }),
       }),
       recordHistory
     );
@@ -833,10 +1107,13 @@ export default function App() {
         notes: (d.notes || []).map((n) => {
           if (n.id !== noteId) return n;
           const hist = logText
-            ? [...(n.edit_history || []), { time: new Date().toLocaleString(), change: logText }]
+            ? [
+                ...(n.edit_history || []),
+                { time: new Date().toLocaleString(), change: logText },
+              ]
             : n.edit_history;
           return { ...n, ...updates, edit_history: hist };
-        })
+        }),
       }),
       recordHistory
     );
@@ -857,11 +1134,15 @@ export default function App() {
               ...t,
               data: {
                 ...t.data,
-                notes: t.data.notes.map((n) => (n.id === noteId ? { ...n, htmlContent: html, content: plain } : n))
-              }
+                notes: t.data.notes.map((n) =>
+                  n.id === noteId
+                    ? { ...n, htmlContent: html, content: plain }
+                    : n
+                ),
+              },
             }
           : t
-      )
+      ),
     }));
   };
 
@@ -903,7 +1184,9 @@ export default function App() {
         let node = sel.anchorNode;
         while (node && node !== editor) {
           if (node.nodeName === 'LI') {
-            const liText = (node.textContent || '').replace(/\u200B/g, '').trim();
+            const liText = (node.textContent || '')
+              .replace(/\u200B/g, '')
+              .trim();
             if (!liText) {
               e.preventDefault();
               document.execCommand('outdent', false, null);
@@ -931,16 +1214,25 @@ export default function App() {
               ...t,
               data: {
                 ...t.data,
-                notes: t.data.notes.map((n) => (n.id === note.id ? { ...n, htmlContent: html, content: plain } : n))
-              }
+                notes: t.data.notes.map((n) =>
+                  n.id === note.id
+                    ? { ...n, htmlContent: html, content: plain }
+                    : n
+                ),
+              },
             }
           : t
-      )
+      ),
     }));
   };
 
   const moveSelectedNotesLayer = (direction) => {
-    if (!activeTab || activeTab.type !== 'board' || selectedNoteIds.length === 0) return;
+    if (
+      !activeTab ||
+      activeTab.type !== 'board' ||
+      selectedNoteIds.length === 0
+    )
+      return;
     const notes = [...(activeTab.data.notes || [])];
     const targetSet = new Set(selectedNoteIds);
     const moving = notes.filter((n) => targetSet.has(n.id));
@@ -982,7 +1274,9 @@ export default function App() {
       ws.tabs.find((t) => t.type === 'board');
 
     if (!targetTab) {
-      alert('Create a whiteboard tab first so this note has a board to return to.');
+      alert(
+        'Create a whiteboard tab first so this note has a board to return to.'
+      );
       return;
     }
 
@@ -991,16 +1285,24 @@ export default function App() {
       ended_at: null,
       edit_history: [
         ...(note.edit_history || []),
-        { time: new Date().toLocaleString(), change: `Restored to "${targetTab.title}"` }
-      ]
+        {
+          time: new Date().toLocaleString(),
+          change: `Restored to "${targetTab.title}"`,
+        },
+      ],
     };
 
     persistWs((prev) => ({
       ...prev,
       tabs: prev.tabs.map((t) =>
-        t.id === targetTab.id ? { ...t, data: { ...t.data, notes: [restored, ...(t.data.notes || [])] } } : t
+        t.id === targetTab.id
+          ? {
+              ...t,
+              data: { ...t.data, notes: [restored, ...(t.data.notes || [])] },
+            }
+          : t
       ),
-      archive: prev.archive.filter((a) => a.id !== note.id)
+      archive: prev.archive.filter((a) => a.id !== note.id),
     }));
   };
 
@@ -1032,16 +1334,26 @@ export default function App() {
     clearTimeout(longPressTimer.current);
 
     longPressTimer.current = setTimeout(() => {
-      dragState.current = null;
+      if (pinchState.current || dragState.current || resizeState.current)
+        return;
       setSelectedNoteIds([note.id]);
       setSelectedStrokeIds([]);
+      setSelectedImageIds([]);
       if (navigator.vibrate) {
-        try { navigator.vibrate(30); } catch {}
+        try {
+          navigator.vibrate(30);
+        } catch {}
       }
       const popupW = 190;
       const popupH = 210;
-      const safeX = Math.min(window.innerWidth - popupW - 12, Math.max(12, t.clientX - popupW / 2));
-      const safeY = Math.min(window.innerHeight - popupH - 12, Math.max(60, t.clientY - 20));
+      const safeX = Math.min(
+        window.innerWidth - popupW - 12,
+        Math.max(12, t.clientX - popupW / 2)
+      );
+      const safeY = Math.min(
+        window.innerHeight - popupH - 12,
+        Math.max(60, t.clientY - 20)
+      );
       setNoteActionPopup({ noteId: note.id, x: safeX, y: safeY });
       longPressTimer.current = null;
     }, 2000);
@@ -1063,7 +1375,10 @@ export default function App() {
       return;
     }
     const t = e.touches[0];
-    const dist = Math.hypot(t.clientX - longPressOrigin.current.x, t.clientY - longPressOrigin.current.y);
+    const dist = Math.hypot(
+      t.clientX - longPressOrigin.current.x,
+      t.clientY - longPressOrigin.current.y
+    );
     if (dist > 10) {
       clearLongPress();
     }
@@ -1077,12 +1392,17 @@ export default function App() {
     if (!activeTab || activeTab.type !== 'table') return;
     commitTabData(activeTab.id, (d) => ({
       ...d,
-      rowHeaders: [...d.rowHeaders, `Row ${d.rowHeaders.length + 1}`]
+      rowHeaders: [...d.rowHeaders, `Row ${d.rowHeaders.length + 1}`],
     }));
   };
 
   const removeTableRow = () => {
-    if (!activeTab || activeTab.type !== 'table' || activeTab.data.rowHeaders.length <= 1) return;
+    if (
+      !activeTab ||
+      activeTab.type !== 'table' ||
+      activeTab.data.rowHeaders.length <= 1
+    )
+      return;
     commitTabData(activeTab.id, (d) => {
       const lastRowIdx = d.rowHeaders.length - 1;
       const nextCells = { ...d.cells };
@@ -1097,7 +1417,7 @@ export default function App() {
         ...d,
         rowHeaders: d.rowHeaders.slice(0, -1),
         cells: nextCells,
-        cellColors: nextCellColors
+        cellColors: nextCellColors,
       };
     });
   };
@@ -1106,12 +1426,17 @@ export default function App() {
     if (!activeTab || activeTab.type !== 'table') return;
     commitTabData(activeTab.id, (d) => ({
       ...d,
-      colHeaders: [...d.colHeaders, `Column ${d.colHeaders.length + 1}`]
+      colHeaders: [...d.colHeaders, `Column ${d.colHeaders.length + 1}`],
     }));
   };
 
   const removeTableCol = () => {
-    if (!activeTab || activeTab.type !== 'table' || activeTab.data.colHeaders.length <= 1) return;
+    if (
+      !activeTab ||
+      activeTab.type !== 'table' ||
+      activeTab.data.colHeaders.length <= 1
+    )
+      return;
     commitTabData(activeTab.id, (d) => {
       const lastColIdx = d.colHeaders.length - 1;
       const nextCells = { ...d.cells };
@@ -1126,7 +1451,7 @@ export default function App() {
         ...d,
         colHeaders: d.colHeaders.slice(0, -1),
         cells: nextCells,
-        cellColors: nextCellColors
+        cellColors: nextCellColors,
       };
     });
   };
@@ -1147,24 +1472,28 @@ export default function App() {
   const handleNoteResizeDown = (e, note, edge) => {
     if (toolMode === 'draw') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' && pinchState.current) return;
     e.stopPropagation();
+    clearLongPress();
+    dragState.current = null;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {}
     setSelectedNoteIds([note.id]);
     setSelectedStrokeIds([]);
+    setSelectedImageIds([]);
     resizeState.current = {
       id: note.id,
       tabId: activeTab.id,
       pointerId: e.pointerId,
+      pointerType: e.pointerType,
       edge,
       startClientX: e.clientX,
       startClientY: e.clientY,
       origW: note.width,
       origH: note.height,
       curW: note.width,
-      curH: note.height
+      curH: note.height,
     };
   };
 
@@ -1172,6 +1501,7 @@ export default function App() {
     if (toolMode === 'draw') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.target.tagName === 'INPUT') return;
+    if (e.pointerType === 'touch' && pinchState.current) return;
 
     e.stopPropagation();
     setNoteActionPopup(null);
@@ -1185,6 +1515,7 @@ export default function App() {
       movingIds = [note.id];
       setSelectedNoteIds(movingIds);
       setSelectedStrokeIds([]);
+      setSelectedImageIds([]);
     }
 
     const startPositions = {};
@@ -1200,10 +1531,11 @@ export default function App() {
       startPositions,
       tabId: activeTab.id,
       pointerId: e.pointerId,
+      pointerType: e.pointerType,
       startClientX: e.clientX,
       startClientY: e.clientY,
       dx: 0,
-      dy: 0
+      dy: 0,
     };
   };
 
@@ -1220,8 +1552,12 @@ export default function App() {
       const z = zoomRef.current;
       const dx = (e.clientX - rs.startClientX) / z;
       const dy = (e.clientY - rs.startClientY) / z;
-      const nextW = rs.edge.includes('right') ? Math.max(140, Math.round(rs.origW + dx)) : rs.origW;
-      const nextH = rs.edge.includes('bottom') ? Math.max(140, Math.round(rs.origH + dy)) : rs.origH;
+      const nextW = rs.edge.includes('right')
+        ? Math.max(140, Math.round(rs.origW + dx))
+        : rs.origW;
+      const nextH = rs.edge.includes('bottom')
+        ? Math.max(140, Math.round(rs.origH + dy))
+        : rs.origH;
       rs.curW = nextW;
       rs.curH = nextH;
 
@@ -1244,7 +1580,7 @@ export default function App() {
     if (!dragRaf.current) {
       dragRaf.current = requestAnimationFrame(() => {
         dragRaf.current = null;
-        if (!dragState.current) return;
+        if (!dragState.current || pinchState.current) return;
         const curDrag = dragState.current;
         for (const id of curDrag.movingIds) {
           const orig = curDrag.startPositions[id];
@@ -1267,12 +1603,15 @@ export default function App() {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {}
       resizeState.current = null;
-      if (!pinchState.current && (rs.curW !== rs.origW || rs.curH !== rs.origH)) {
+      if (
+        !pinchState.current &&
+        (rs.curW !== rs.origW || rs.curH !== rs.origH)
+      ) {
         commitTabData(rs.tabId, (data) => ({
           ...data,
           notes: (data.notes || []).map((n) =>
             n.id === rs.id ? { ...n, width: rs.curW, height: rs.curH } : n
-          )
+          ),
         }));
       }
       return;
@@ -1300,15 +1639,161 @@ export default function App() {
           return {
             ...n,
             pos_x: Math.max(0, orig.x + d.dx),
-            pos_y: Math.max(0, orig.y + d.dy)
+            pos_y: Math.max(0, orig.y + d.dy),
           };
-        })
+        }),
+      }));
+    }
+  };
+
+  const handleImagePointerDown = (e, img) => {
+    if (toolMode === 'draw') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'touch' && pinchState.current) return;
+    e.stopPropagation();
+    setNoteActionPopup(null);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+
+    setSelectedImageIds([img.id]);
+    setSelectedNoteIds([]);
+    setSelectedStrokeIds([]);
+
+    imageDragState.current = {
+      id: img.id,
+      tabId: activeTab.id,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origX: img.pos_x,
+      origY: img.pos_y,
+      dx: 0,
+      dy: 0,
+    };
+  };
+
+  const handleImageResizeDown = (e, img, edge) => {
+    if (toolMode === 'draw') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'touch' && pinchState.current) return;
+    e.stopPropagation();
+    imageDragState.current = null;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+
+    setSelectedImageIds([img.id]);
+    setSelectedNoteIds([]);
+    setSelectedStrokeIds([]);
+
+    imageResizeState.current = {
+      id: img.id,
+      tabId: activeTab.id,
+      pointerId: e.pointerId,
+      edge,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origW: img.width,
+      origH: img.height,
+      curW: img.width,
+      curH: img.height,
+    };
+  };
+
+  const handleImagePointerMove = (e) => {
+    if (pinchState.current) {
+      imageDragState.current = null;
+      imageResizeState.current = null;
+      return;
+    }
+
+    const irs = imageResizeState.current;
+    if (irs && irs.pointerId === e.pointerId) {
+      e.stopPropagation();
+      const z = zoomRef.current;
+      const dx = (e.clientX - irs.startClientX) / z;
+      const dy = (e.clientY - irs.startClientY) / z;
+      const nextW = irs.edge.includes('right')
+        ? Math.min(1400, Math.max(60, Math.round(irs.origW + dx)))
+        : irs.origW;
+      const nextH = irs.edge.includes('bottom')
+        ? Math.min(1400, Math.max(60, Math.round(irs.origH + dy)))
+        : irs.origH;
+      irs.curW = nextW;
+      irs.curH = nextH;
+      const el = imageRefs.current[irs.id];
+      if (el) {
+        el.style.width = `${nextW}px`;
+        el.style.height = `${nextH}px`;
+      }
+      return;
+    }
+
+    const ids = imageDragState.current;
+    if (!ids || ids.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const z = zoomRef.current;
+    ids.dx = Math.round((e.clientX - ids.startClientX) / z);
+    ids.dy = Math.round((e.clientY - ids.startClientY) / z);
+    const el = imageRefs.current[ids.id];
+    if (el) {
+      const nx = Math.max(0, ids.origX + ids.dx);
+      const ny = Math.max(0, ids.origY + ids.dy);
+      el.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
+    }
+  };
+
+  const handleImagePointerUp = (e) => {
+    const irs = imageResizeState.current;
+    if (irs && irs.pointerId === e.pointerId) {
+      e.stopPropagation();
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+      imageResizeState.current = null;
+      if (
+        !pinchState.current &&
+        (irs.curW !== irs.origW || irs.curH !== irs.origH)
+      ) {
+        commitTabData(irs.tabId, (data) => ({
+          ...data,
+          images: (data.images || []).map((item) =>
+            item.id === irs.id
+              ? { ...item, width: irs.curW, height: irs.curH }
+              : item
+          ),
+        }));
+      }
+      return;
+    }
+
+    const ids = imageDragState.current;
+    if (!ids || ids.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    imageDragState.current = null;
+    if (!pinchState.current && (ids.dx !== 0 || ids.dy !== 0)) {
+      commitTabData(ids.tabId, (data) => ({
+        ...data,
+        images: (data.images || []).map((item) =>
+          item.id === ids.id
+            ? {
+                ...item,
+                pos_x: Math.max(0, ids.origX + ids.dx),
+                pos_y: Math.max(0, ids.origY + ids.dy),
+              }
+            : item
+        ),
       }));
     }
   };
 
   const handleStrokePointerDown = (e, stroke) => {
-    if (toolMode !== 'select' || !activeTab || activeTab.type !== 'board') return;
+    if (toolMode !== 'select' || !activeTab || activeTab.type !== 'board')
+      return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     try {
@@ -1317,11 +1802,16 @@ export default function App() {
 
     setSelectedStrokeIds([stroke.id]);
     setSelectedNoteIds([]);
+    setSelectedImageIds([]);
 
     const z = zoomRef.current;
     const rect = canvasRef.current?.getBoundingClientRect();
-    const startWorldX = rect ? (e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0)) / z : 0;
-    const startWorldY = rect ? (e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)) / z : 0;
+    const startWorldX = rect
+      ? (e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0)) / z
+      : 0;
+    const startWorldY = rect
+      ? (e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)) / z
+      : 0;
 
     strokeDragState.current = {
       strokeId: stroke.id,
@@ -1330,7 +1820,7 @@ export default function App() {
       startWorldX,
       startWorldY,
       lastDx: 0,
-      lastDy: 0
+      lastDy: 0,
     };
   };
 
@@ -1347,7 +1837,7 @@ export default function App() {
         startX: e.clientX,
         startY: e.clientY,
         startScrollLeft: canvasRef.current ? canvasRef.current.scrollLeft : 0,
-        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0
+        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0,
       };
       return;
     }
@@ -1362,8 +1852,12 @@ export default function App() {
 
       const rect = e.currentTarget.getBoundingClientRect();
       const z = zoomRef.current;
-      const x = Math.round((e.clientX - rect.left + e.currentTarget.scrollLeft) / z);
-      const y = Math.round((e.clientY - rect.top + e.currentTarget.scrollTop) / z);
+      const x = Math.round(
+        (e.clientX - rect.left + e.currentTarget.scrollLeft) / z
+      );
+      const y = Math.round(
+        (e.clientY - rect.top + e.currentTarget.scrollTop) / z
+      );
 
       activeStrokeRef.current = {
         tabId: activeTab.id,
@@ -1371,7 +1865,7 @@ export default function App() {
         id: 'str-' + uid(),
         color: penColor,
         width: penWidth,
-        points: [`${x},${y}`]
+        points: [`${x},${y}`],
       };
 
       if (livePolylineRef.current) {
@@ -1393,6 +1887,7 @@ export default function App() {
 
       setSelectedNoteIds([]);
       setSelectedStrokeIds([]);
+      setSelectedImageIds([]);
       setNoteActionPopup(null);
 
       marqueeState.current = {
@@ -1401,7 +1896,7 @@ export default function App() {
         startY,
         curX: startX,
         curY: startY,
-        active: false
+        active: false,
       };
       setMarqueeBox(null);
     }
@@ -1413,8 +1908,10 @@ export default function App() {
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
       const z = zoomRef.current;
-      const curWorldX = (e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0)) / z;
-      const curWorldY = (e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)) / z;
+      const curWorldX =
+        (e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0)) / z;
+      const curWorldY =
+        (e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)) / z;
       const stepDx = Math.round(curWorldX - sd.startWorldX - sd.lastDx);
       const stepDy = Math.round(curWorldY - sd.startWorldY - sd.lastDy);
       if (stepDx !== 0 || stepDy !== 0) {
@@ -1430,12 +1927,14 @@ export default function App() {
                     data: {
                       ...t.data,
                       strokes: (t.data.strokes || []).map((st) =>
-                        st.id === sd.strokeId ? translateStroke(st, stepDx, stepDy) : st
-                      )
-                    }
+                        st.id === sd.strokeId
+                          ? translateStroke(st, stepDx, stepDy)
+                          : st
+                      ),
+                    },
                   }
                 : t
-            )
+            ),
           };
           wsRef.current = next;
           return next;
@@ -1462,23 +1961,46 @@ export default function App() {
 
         const notes = activeTab?.data?.notes || [];
         const strokes = activeTab?.data?.strokes || [];
+        const images = activeTab?.data?.images || [];
+
         const matchedNotes = notes
           .filter((n) => {
             const nx2 = n.pos_x + n.width;
             const ny2 = n.pos_y + n.height;
-            return n.pos_x < x + width && nx2 > x && n.pos_y < y + height && ny2 > y;
+            return (
+              n.pos_x < x + width && nx2 > x && n.pos_y < y + height && ny2 > y
+            );
           })
           .map((n) => n.id);
 
         const matchedStrokes = strokes
           .filter((s) => {
             const b = getStrokeBounds(s);
-            return b.minX < x + width && b.maxX > x && b.minY < y + height && b.maxY > y;
+            return (
+              b.minX < x + width &&
+              b.maxX > x &&
+              b.minY < y + height &&
+              b.maxY > y
+            );
           })
           .map((s) => s.id);
 
+        const matchedImages = images
+          .filter((img) => {
+            const ix2 = img.pos_x + img.width;
+            const iy2 = img.pos_y + img.height;
+            return (
+              img.pos_x < x + width &&
+              ix2 > x &&
+              img.pos_y < y + height &&
+              iy2 > y
+            );
+          })
+          .map((img) => img.id);
+
         setSelectedNoteIds(matchedNotes);
         setSelectedStrokeIds(matchedStrokes);
+        setSelectedImageIds(matchedImages);
       }
       return;
     }
@@ -1499,8 +2021,12 @@ export default function App() {
 
     const rect = e.currentTarget.getBoundingClientRect();
     const z = zoomRef.current;
-    const x = Math.round((e.clientX - rect.left + e.currentTarget.scrollLeft) / z);
-    const y = Math.round((e.clientY - rect.top + e.currentTarget.scrollTop) / z);
+    const x = Math.round(
+      (e.clientX - rect.left + e.currentTarget.scrollLeft) / z
+    );
+    const y = Math.round(
+      (e.clientY - rect.top + e.currentTarget.scrollTop) / z
+    );
 
     s.points.push(`${x},${y}`);
     if (livePolylineRef.current) {
@@ -1547,18 +2073,19 @@ export default function App() {
     } catch {}
 
     activeStrokeRef.current = null;
-    if (livePolylineRef.current) livePolylineRef.current.setAttribute('points', '');
+    if (livePolylineRef.current)
+      livePolylineRef.current.setAttribute('points', '');
 
     if (s.points.length > 1) {
       const savedStroke = {
         id: s.id,
         color: s.color,
         width: s.width,
-        pointsStr: s.points.join(' ')
+        pointsStr: s.points.join(' '),
       };
       commitTabData(s.tabId, (d) => ({
         ...d,
-        strokes: [...(d.strokes || []), savedStroke]
+        strokes: [...(d.strokes || []), savedStroke],
       }));
     }
   };
@@ -1568,9 +2095,16 @@ export default function App() {
       clearLongPress();
       dragState.current = null;
       resizeState.current = null;
+      imageDragState.current = null;
+      imageResizeState.current = null;
       activeStrokeRef.current = null;
       panState.current = null;
-      if (livePolylineRef.current) livePolylineRef.current.setAttribute('points', '');
+      if (dragRaf.current) {
+        cancelAnimationFrame(dragRaf.current);
+        dragRaf.current = null;
+      }
+      if (livePolylineRef.current)
+        livePolylineRef.current.setAttribute('points', '');
 
       const t0 = e.touches[0];
       const t1 = e.touches[1];
@@ -1584,36 +2118,57 @@ export default function App() {
         startMidX: midX,
         startMidY: midY,
         startScrollLeft: canvasRef.current ? canvasRef.current.scrollLeft : 0,
-        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0
+        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0,
       };
-    } else if (e.touches.length === 1 && toolMode === 'select' && !dragState.current) {
-      if (e.target.closest('[data-sticky-note="true"]')) return;
+    } else if (
+      e.touches.length === 1 &&
+      toolMode === 'select' &&
+      !dragState.current &&
+      !resizeState.current &&
+      !imageDragState.current &&
+      !imageResizeState.current
+    ) {
+      if (
+        e.target.closest('[data-sticky-note="true"]') ||
+        e.target.closest('[data-board-image="true"]')
+      )
+        return;
 
       const t = e.touches[0];
       panState.current = {
         startX: t.clientX,
         startY: t.clientY,
         startScrollLeft: canvasRef.current ? canvasRef.current.scrollLeft : 0,
-        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0
+        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0,
       };
     }
   };
 
   const handleCanvasTouchMove = (e) => {
     if (e.touches.length >= 2) {
+      clearLongPress();
       dragState.current = null;
       resizeState.current = null;
+      imageDragState.current = null;
+      imageResizeState.current = null;
       panState.current = null;
+      if (dragRaf.current) {
+        cancelAnimationFrame(dragRaf.current);
+        dragRaf.current = null;
+      }
       if (!pinchState.current) {
         const t0 = e.touches[0];
         const t1 = e.touches[1];
         pinchState.current = {
-          startDist: Math.max(Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY), 1),
+          startDist: Math.max(
+            Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY),
+            1
+          ),
           startZoom: zoomRef.current,
           startMidX: (t0.clientX + t1.clientX) / 2,
           startMidY: (t0.clientY + t1.clientY) / 2,
           startScrollLeft: canvasRef.current ? canvasRef.current.scrollLeft : 0,
-          startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0
+          startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0,
         };
       }
       const t0 = e.touches[0];
@@ -1629,17 +2184,32 @@ export default function App() {
         const midX = (t0.clientX + t1.clientX) / 2;
         const midY = (t0.clientY + t1.clientY) / 2;
         const focalX =
-          (pinchState.current.startScrollLeft + (pinchState.current.startMidX - rect.left)) /
+          (pinchState.current.startScrollLeft +
+            (pinchState.current.startMidX - rect.left)) /
           pinchState.current.startZoom;
         const focalY =
-          (pinchState.current.startScrollTop + (pinchState.current.startMidY - rect.top)) /
+          (pinchState.current.startScrollTop +
+            (pinchState.current.startMidY - rect.top)) /
           pinchState.current.startZoom;
 
         canvasRef.current.scrollLeft = focalX * nextZoom - (midX - rect.left);
         canvasRef.current.scrollTop = focalY * nextZoom - (midY - rect.top);
       }
-    } else if (e.touches.length === 1 && panState.current && toolMode === 'select' && !dragState.current && !pinchState.current) {
-      if (e.target.closest('[data-sticky-note="true"]')) return;
+    } else if (
+      e.touches.length === 1 &&
+      panState.current &&
+      toolMode === 'select' &&
+      !dragState.current &&
+      !resizeState.current &&
+      !imageDragState.current &&
+      !imageResizeState.current &&
+      !pinchState.current
+    ) {
+      if (
+        e.target.closest('[data-sticky-note="true"]') ||
+        e.target.closest('[data-board-image="true"]')
+      )
+        return;
       const t = e.touches[0];
       const dx = t.clientX - panState.current.startX;
       const dy = t.clientY - panState.current.startY;
@@ -1658,6 +2228,8 @@ export default function App() {
       panState.current = null;
       dragState.current = null;
       resizeState.current = null;
+      imageDragState.current = null;
+      imageResizeState.current = null;
     }
   };
 
@@ -1671,71 +2243,228 @@ export default function App() {
   };
 
   if (!session) {
+    const activeFeature = SHOWCASE_FEATURES[activeFeatureIdx];
+    const FeatureIcon = activeFeature.icon;
+
     return (
-      <div style={styles.authContainer}>
-        <div style={styles.authCard}>
-          <h2 style={{ margin: '0 0 8px' }}>SyncNotes PWA</h2>
-          <p style={{ color: '#6b7280', fontSize: 14, marginBottom: 20 }}>
-            {isSignUp ? 'Create an account to sync devices' : 'Log in to access your workspace'}
-          </p>
-          <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              style={styles.input}
-            />
-            <input
-              type="password"
-              placeholder="Password (min 6 chars)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              style={styles.input}
-            />
-            {authError && <div style={{ color: '#dc2626', fontSize: 13 }}>{authError}</div>}
-            <button type="submit" style={styles.primaryBtn}>
-              {isSignUp ? 'Sign Up' : 'Log In'}
-            </button>
-          </form>
-          <button
-            onClick={() =>
-              supabase.auth.signInWithOAuth({
-                provider: 'google',
-                options: { redirectTo: window.location.origin }
-              })
-            }
-            style={styles.googleBtn}
-          >
-            Continue with Google
-          </button>
-          <p style={{ fontSize: 13, marginTop: 16, textAlign: 'center' }}>
-            {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
-            <span
-              onClick={() => setIsSignUp(!isSignUp)}
-              style={{ color: '#2563eb', cursor: 'pointer', fontWeight: 600 }}
-            >
-              {isSignUp ? 'Log In' : 'Sign Up'}
-            </span>
-          </p>
+      <div style={styles.crimsonAuthPage}>
+        <style>{`
+          @keyframes syncnotesFloat {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-6px) scale(1.015); }
+          }
+          @keyframes syncnotesPulseBar {
+            0% { width: 0%; }
+            100% { width: 100%; }
+          }
+          .syncnotes-float-card {
+            animation: syncnotesFloat 4.2s ease-in-out infinite;
+          }
+          .syncnotes-progress-fill {
+            animation: syncnotesPulseBar 3.6s linear infinite;
+          }
+        `}</style>
+
+        <div style={styles.crimsonAuthContainer}>
+          <div style={styles.topInfoCard}>
+            <div style={styles.infoBadgeRow}>
+              <span style={styles.infoPill}>
+                <Sparkles size={13} /> Workspace & Sync Studio
+              </span>
+              <span style={styles.infoRangePill}>
+                Font Size 4px – 100px · Paste Images
+              </span>
+            </div>
+            <div style={styles.infoCardTitleRow}>
+              <h1 style={styles.brandWordmark}>SyncNotes</h1>
+              <p style={styles.topInfoText}>
+                Sign in to open your whiteboards, paste images directly onto the
+                canvas, organize tables, and keep edits synced across sessions.
+              </p>
+            </div>
+          </div>
+
+          <div style={styles.authSplitGrid}>
+            <div style={styles.crimsonLoginCard}>
+              <h2 style={styles.loginCardHeading}>
+                {isSignUp ? 'Create Your Account' : 'Welcome Back'}
+              </h2>
+              <p style={styles.loginCardSub}>
+                {isSignUp
+                  ? 'Start a new account to save boards, tables, and pasted images.'
+                  : 'Log in to continue working on your boards and tables.'}
+              </p>
+
+              <form
+                onSubmit={handleAuth}
+                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+              >
+                <input
+                  type="email"
+                  placeholder="Email address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  style={styles.crimsonInput}
+                />
+                <input
+                  type="password"
+                  placeholder="Password (min 6 characters)"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  style={styles.crimsonInput}
+                />
+                {authError && (
+                  <div
+                    style={{ color: '#ffe4e6', fontSize: 13, fontWeight: 600 }}
+                  >
+                    {authError}
+                  </div>
+                )}
+                <button type="submit" style={styles.magentaSubmitBtn}>
+                  {isSignUp ? 'Sign Up for SyncNotes' : 'Log In to SyncNotes'}
+                </button>
+              </form>
+
+              <button
+                type="button"
+                onClick={() =>
+                  supabase.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: { redirectTo: window.location.origin },
+                  })
+                }
+                style={styles.roseGoogleBtn}
+              >
+                Continue with Google
+              </button>
+
+              <p
+                style={{
+                  fontSize: 13,
+                  marginTop: 16,
+                  textAlign: 'center',
+                  color: '#ffe4f1',
+                }}
+              >
+                {isSignUp
+                  ? 'Already have an account?'
+                  : "Don't have an account?"}{' '}
+                <span
+                  onClick={() => setIsSignUp(!isSignUp)}
+                  style={{
+                    color: '#fff',
+                    cursor: 'pointer',
+                    fontWeight: 800,
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {isSignUp ? 'Log In' : 'Sign Up'}
+                </span>
+              </p>
+            </div>
+
+            <div style={styles.showcasePanel}>
+              <div style={styles.showcaseHeader}>
+                <span style={styles.showcaseTag}>What SyncNotes Does</span>
+                <div style={styles.featureDots}>
+                  {SHOWCASE_FEATURES.map((feat, idx) => (
+                    <button
+                      key={feat.badge}
+                      type="button"
+                      onClick={() => setActiveFeatureIdx(idx)}
+                      aria-label={feat.badge}
+                      style={{
+                        ...styles.featureDotBtn,
+                        backgroundColor:
+                          idx === activeFeatureIdx
+                            ? '#ff2a85'
+                            : 'rgba(255,255,255,0.25)',
+                        width: idx === activeFeatureIdx ? 22 : 9,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div
+                className="syncnotes-float-card"
+                style={styles.animatedFeatureStage}
+              >
+                <div style={styles.animatedIconBadge}>
+                  <FeatureIcon size={24} color="#fff" />
+                </div>
+                <div style={styles.featureStageBadge}>
+                  {activeFeature.badge}
+                </div>
+                <h3 style={styles.featureStageTitle}>{activeFeature.title}</h3>
+                <p style={styles.featureStageDesc}>
+                  {activeFeature.description}
+                </p>
+                <div style={styles.progressTrack}>
+                  <div
+                    key={activeFeatureIdx}
+                    className="syncnotes-progress-fill"
+                    style={styles.progressFill}
+                  />
+                </div>
+              </div>
+
+              <div style={styles.descriptionCard}>
+                <div style={styles.descriptionTitle}>About SyncNotes</div>
+                <p style={styles.descriptionBody}>
+                  SyncNotes combines freeform whiteboards, movable and resizable
+                  pasted images, ink strokes, and editable data tables in one
+                  workspace. You can adjust note and table typography from 4px
+                  up to 100px, group tabs, archive items with edit logs, and
+                  work seamlessly on desktop or touchscreens.
+                </p>
+                <div style={styles.miniCapabilityChips}>
+                  <span style={styles.miniChip}>
+                    <ImageIcon size={12} /> Paste & Resize Images
+                  </span>
+                  <span style={styles.miniChip}>
+                    <ZoomIn size={12} /> Pinch & Zoom 25%–500%
+                  </span>
+                  <span style={styles.miniChip}>4px–100px Font Scale</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <footer style={styles.developerFooter}>
+            © Kevin Hanson, developer
+          </footer>
         </div>
       </div>
     );
   }
 
-  const canUndo = activeTabId !== 'archive' && (historyMap[activeTabId]?.past?.length || 0) > 0;
-  const canRedo = activeTabId !== 'archive' && (historyMap[activeTabId]?.future?.length || 0) > 0;
+  const canUndo =
+    activeTabId !== 'archive' &&
+    (historyMap[activeTabId]?.past?.length || 0) > 0;
+  const canRedo =
+    activeTabId !== 'archive' &&
+    (historyMap[activeTabId]?.future?.length || 0) > 0;
   const selectedNotesList =
     activeTab?.type === 'board'
-      ? (activeTab.data.notes || []).filter((n) => selectedNoteIds.includes(n.id))
+      ? (activeTab.data.notes || []).filter((n) =>
+          selectedNoteIds.includes(n.id)
+        )
       : [];
   const primarySelectedNote = selectedNotesList[0] || null;
-  const hasAnySelection = selectedNoteIds.length > 0 || selectedStrokeIds.length > 0;
+  const hasAnySelection =
+    selectedNoteIds.length > 0 ||
+    selectedStrokeIds.length > 0 ||
+    selectedImageIds.length > 0;
 
   const formattedLastSaved = lastSavedAt
-    ? new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    ? new Date(lastSavedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
     : 'Not yet';
 
   const lastSavedText = !isOnline
@@ -1743,6 +2472,8 @@ export default function App() {
     : isSyncingNow || pendingSync
     ? 'Saving...'
     : `Saved ${formattedLastSaved}`;
+
+  const showSavedBadge = !isCompactToolbar && zoom <= 1.5;
 
   return (
     <div
@@ -1759,7 +2490,8 @@ export default function App() {
         <div style={styles.tabScrollArea}>
           {ws.tabs.map((tab, idx) => {
             const grp = ws.groups.find((g) => g.id === tab.groupId);
-            const showGroupPill = grp && (idx === 0 || ws.tabs[idx - 1].groupId !== grp.id);
+            const showGroupPill =
+              grp && (idx === 0 || ws.tabs[idx - 1].groupId !== grp.id);
             if (grp?.collapsed && !showGroupPill) return null;
 
             const isDraggingThis = tabDragVisual?.tabId === tab.id;
@@ -1772,13 +2504,22 @@ export default function App() {
                     onClick={() =>
                       persistWs((prev) => ({
                         ...prev,
-                        groups: prev.groups.map((g) => (g.id === grp.id ? { ...g, collapsed: !g.collapsed } : g))
+                        groups: prev.groups.map((g) =>
+                          g.id === grp.id
+                            ? { ...g, collapsed: !g.collapsed }
+                            : g
+                        ),
                       }))
                     }
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      setContextMenu({ x: e.clientX, y: e.clientY, kind: 'group', item: grp });
+                      setContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'group',
+                        item: grp,
+                      });
                     }}
                     style={{ ...styles.groupPill, backgroundColor: grp.color }}
                   >
@@ -1792,8 +2533,10 @@ export default function App() {
                           persistWs((prev) => ({
                             ...prev,
                             groups: prev.groups.map((g) =>
-                              g.id === grp.id ? { ...g, name: renameText || 'Group' } : g
-                            )
+                              g.id === grp.id
+                                ? { ...g, name: renameText || 'Group' }
+                                : g
+                            ),
                           }));
                           setRenamingId(null);
                         }}
@@ -1817,21 +2560,35 @@ export default function App() {
                       setActiveTabId(tab.id);
                       setSelectedNoteIds([]);
                       setSelectedStrokeIds([]);
+                      setSelectedImageIds([]);
                       setSelectedCellKey(null);
                       setNoteActionPopup(null);
                     }}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      setContextMenu({ x: e.clientX, y: e.clientY, kind: 'tab', item: tab });
+                      setContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'tab',
+                        item: tab,
+                      });
                     }}
                     style={{
-                      ...(activeTabId === tab.id ? styles.activeTab : styles.tab),
-                      borderBottom: grp ? `3px solid ${grp.color}` : '3px solid transparent',
-                      transform: isDraggingThis ? `translateX(${tabDragVisual.offsetX}px)` : 'none',
+                      ...(activeTabId === tab.id
+                        ? styles.activeTab
+                        : styles.tab),
+                      borderBottom: grp
+                        ? `3px solid ${grp.color}`
+                        : '3px solid transparent',
+                      transform: isDraggingThis
+                        ? `translateX(${tabDragVisual.offsetX}px)`
+                        : 'none',
                       zIndex: isDraggingThis ? 30 : 1,
                       position: 'relative',
-                      boxShadow: isDraggingThis ? '0 8px 18px rgba(0,0,0,0.35)' : 'none',
+                      boxShadow: isDraggingThis
+                        ? '0 8px 18px rgba(0,0,0,0.35)'
+                        : 'none',
                       borderLeft:
                         isDropTarget && tabDragVisual.dropSide === 'before'
                           ? '3px solid #3b82f6'
@@ -1839,13 +2596,24 @@ export default function App() {
                       borderRight:
                         isDropTarget && tabDragVisual.dropSide === 'after'
                           ? '3px solid #3b82f6'
-                          : undefined
+                          : undefined,
                     }}
                   >
-                    <span data-tab-grip="true" style={{ display: 'inline-flex', alignItems: 'center', touchAction: 'none' }}>
+                    <span
+                      data-tab-grip="true"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        touchAction: 'none',
+                      }}
+                    >
                       <GripVertical size={12} style={{ opacity: 0.5 }} />
                     </span>
-                    {tab.type === 'board' ? <StickyNote size={14} /> : <LayoutGrid size={14} />}
+                    {tab.type === 'board' ? (
+                      <StickyNote size={14} />
+                    ) : (
+                      <LayoutGrid size={14} />
+                    )}
                     {renamingId === tab.id ? (
                       <input
                         autoFocus
@@ -1856,8 +2624,10 @@ export default function App() {
                           persistWs((prev) => ({
                             ...prev,
                             tabs: prev.tabs.map((t) =>
-                              t.id === tab.id ? { ...t, title: renameText || 'Untitled' } : t
-                            )
+                              t.id === tab.id
+                                ? { ...t, title: renameText || 'Untitled' }
+                                : t
+                            ),
                           }));
                           setRenamingId(null);
                         }}
@@ -1873,13 +2643,23 @@ export default function App() {
             );
           })}
 
-          <button ref={addBtnRef} onClick={openAddMenu} style={styles.addTabBtn} title="New Tab">
+          <button
+            ref={addBtnRef}
+            onClick={openAddMenu}
+            style={styles.addTabBtn}
+            title="New Tab"
+          >
             <Plus size={16} />
           </button>
         </div>
 
         <div
-          style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            position: 'relative',
+          }}
           onClick={(e) => e.stopPropagation()}
         >
           {(!isOnline || pendingSync) && (
@@ -1894,7 +2674,7 @@ export default function App() {
                 padding: '4px 8px',
                 borderRadius: 6,
                 marginBottom: 4,
-                whiteSpace: 'nowrap'
+                whiteSpace: 'nowrap',
               }}
             >
               <WifiOff size={12} /> {isOnline ? 'Syncing...' : 'Offline'}
@@ -1907,16 +2687,26 @@ export default function App() {
           >
             <Archive size={14} /> ({ws.archive.length})
           </button>
-          <button onClick={() => setShowSettings(!showSettings)} style={styles.iconTopBtn} title="Settings">
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            style={styles.iconTopBtn}
+            title="Settings"
+          >
             <Settings size={15} />
           </button>
-          <button onClick={() => supabase.auth.signOut()} style={styles.logoutBtn} title="Log out">
+          <button
+            onClick={() => supabase.auth.signOut()}
+            style={styles.logoutBtn}
+            title="Log out"
+          >
             <LogOut size={15} />
           </button>
 
           {showSettings && (
             <div style={styles.settingsPopover}>
-              <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>Mobile & Offline Settings</div>
+              <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
+                Mobile & Offline Settings
+              </div>
               <label
                 style={{
                   display: 'flex',
@@ -1924,7 +2714,7 @@ export default function App() {
                   gap: 8,
                   fontSize: 13,
                   cursor: 'pointer',
-                  marginBottom: 12
+                  marginBottom: 12,
                 }}
               >
                 <input
@@ -1940,7 +2730,7 @@ export default function App() {
                   fontSize: 12,
                   marginBottom: 4,
                   borderTop: '1px solid #e5e7eb',
-                  paddingTop: 10
+                  paddingTop: 10,
                 }}
               >
                 When reconnecting after offline edits:
@@ -1956,11 +2746,15 @@ export default function App() {
                   padding: 6,
                   borderRadius: 6,
                   border: '1px solid #d1d5db',
-                  fontSize: 12
+                  fontSize: 12,
                 }}
               >
-                <option value="overwrite">Overwrite cloud with offline edits</option>
-                <option value="keep_cloud">Discard offline edits & keep cloud</option>
+                <option value="overwrite">
+                  Overwrite cloud with offline edits
+                </option>
+                <option value="keep_cloud">
+                  Discard offline edits & keep cloud
+                </option>
               </select>
             </div>
           )}
@@ -1969,7 +2763,11 @@ export default function App() {
 
       {showAddMenu && (
         <div
-          style={{ ...styles.dropdownMenu, top: addMenuPos.top, left: addMenuPos.left }}
+          style={{
+            ...styles.dropdownMenu,
+            top: addMenuPos.top,
+            left: addMenuPos.left,
+          }}
           onClick={(e) => e.stopPropagation()}
         >
           <div onClick={() => addTab('board')} style={styles.menuItem}>
@@ -1983,7 +2781,11 @@ export default function App() {
 
       {contextMenu && (
         <div
-          style={{ ...styles.contextMenu, top: contextMenu.y, left: contextMenu.x }}
+          style={{
+            ...styles.contextMenu,
+            top: contextMenu.y,
+            left: contextMenu.x,
+          }}
           onClick={(e) => e.stopPropagation()}
         >
           {contextMenu.kind === 'tab' ? (
@@ -1999,7 +2801,10 @@ export default function App() {
                 Rename Tab
               </div>
               {!contextMenu.item.groupId && (
-                <div onClick={() => createGroupForTab(contextMenu.item.id)} style={styles.menuItem}>
+                <div
+                  onClick={() => createGroupForTab(contextMenu.item.id)}
+                  style={styles.menuItem}
+                >
                   <FolderPlus size={14} /> Add to New Group
                 </div>
               )}
@@ -2009,7 +2814,11 @@ export default function App() {
                   onClick={() => {
                     persistWs((prev) => ({
                       ...prev,
-                      tabs: prev.tabs.map((t) => (t.id === contextMenu.item.id ? { ...t, groupId: g.id } : t))
+                      tabs: prev.tabs.map((t) =>
+                        t.id === contextMenu.item.id
+                          ? { ...t, groupId: g.id }
+                          : t
+                      ),
                     }));
                     setContextMenu(null);
                   }}
@@ -2023,7 +2832,11 @@ export default function App() {
                   onClick={() => {
                     persistWs((prev) => ({
                       ...prev,
-                      tabs: prev.tabs.map((t) => (t.id === contextMenu.item.id ? { ...t, groupId: null } : t))
+                      tabs: prev.tabs.map((t) =>
+                        t.id === contextMenu.item.id
+                          ? { ...t, groupId: null }
+                          : t
+                      ),
                     }));
                     setContextMenu(null);
                   }}
@@ -2037,9 +2850,14 @@ export default function App() {
                   setConfirmDeleteTab(contextMenu.item);
                   setContextMenu(null);
                 }}
-                style={{ ...styles.menuItem, color: '#dc2626', borderTop: '1px solid #e5e7eb' }}
+                style={{
+                  ...styles.menuItem,
+                  color: '#dc2626',
+                  borderTop: '1px solid #e5e7eb',
+                }}
               >
-                <Trash2 size={14} /> Delete {contextMenu.item.type === 'board' ? 'Whiteboard' : 'Table'}
+                <Trash2 size={14} /> Delete{' '}
+                {contextMenu.item.type === 'board' ? 'Whiteboard' : 'Table'}
               </div>
             </>
           ) : (
@@ -2058,8 +2876,14 @@ export default function App() {
                 onClick={() => {
                   persistWs((prev) => ({
                     ...prev,
-                    groups: prev.groups.filter((g) => g.id !== contextMenu.item.id),
-                    tabs: prev.tabs.map((t) => (t.groupId === contextMenu.item.id ? { ...t, groupId: null } : t))
+                    groups: prev.groups.filter(
+                      (g) => g.id !== contextMenu.item.id
+                    ),
+                    tabs: prev.tabs.map((t) =>
+                      t.groupId === contextMenu.item.id
+                        ? { ...t, groupId: null }
+                        : t
+                    ),
                   }));
                   setContextMenu(null);
                 }}
@@ -2074,7 +2898,12 @@ export default function App() {
 
       {noteActionPopup && (
         <div
-          style={{ ...styles.contextMenu, top: noteActionPopup.y, left: noteActionPopup.x, zIndex: 180 }}
+          style={{
+            ...styles.contextMenu,
+            top: noteActionPopup.y,
+            left: noteActionPopup.x,
+            zIndex: 180,
+          }}
           onClick={(e) => e.stopPropagation()}
         >
           <div
@@ -2087,26 +2916,42 @@ export default function App() {
               borderBottom: '1px solid #e5e7eb',
               display: 'flex',
               alignItems: 'center',
-              gap: 6
+              gap: 6,
             }}
           >
             <Layers size={12} /> Sticky Note Options
           </div>
-          <div onClick={() => moveSelectedNotesLayer('top')} style={styles.menuItem}>
+          <div
+            onClick={() => moveSelectedNotesLayer('top')}
+            style={styles.menuItem}
+          >
             Move to Top
           </div>
-          <div onClick={() => moveSelectedNotesLayer('forward')} style={styles.menuItem}>
+          <div
+            onClick={() => moveSelectedNotesLayer('forward')}
+            style={styles.menuItem}
+          >
             Move Forward
           </div>
-          <div onClick={() => moveSelectedNotesLayer('backward')} style={styles.menuItem}>
+          <div
+            onClick={() => moveSelectedNotesLayer('backward')}
+            style={styles.menuItem}
+          >
             Move Backward
           </div>
-          <div onClick={() => moveSelectedNotesLayer('bottom')} style={styles.menuItem}>
+          <div
+            onClick={() => moveSelectedNotesLayer('bottom')}
+            style={styles.menuItem}
+          >
             Move to Bottom
           </div>
           <div
             onClick={archiveSelectedItems}
-            style={{ ...styles.menuItem, color: '#dc2626', borderTop: '1px solid #e5e7eb' }}
+            style={{
+              ...styles.menuItem,
+              color: '#dc2626',
+              borderTop: '1px solid #e5e7eb',
+            }}
           >
             <Trash2 size={14} /> Archive Note
           </div>
@@ -2118,7 +2963,14 @@ export default function App() {
           style={styles.moreSettingsPopover}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ fontWeight: 700, fontSize: 12, color: '#374151', marginBottom: 8 }}>
+          <div
+            style={{
+              fontWeight: 700,
+              fontSize: 12,
+              color: '#374151',
+              marginBottom: 8,
+            }}
+          >
             Formatting
           </div>
           <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
@@ -2140,7 +2992,9 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => applyRichCommand(primarySelectedNote.id, 'underline')}
+              onClick={() =>
+                applyRichCommand(primarySelectedNote.id, 'underline')
+              }
               style={styles.toolBtn}
               title="Underline (Ctrl+U)"
             >
@@ -2150,27 +3004,68 @@ export default function App() {
 
           {!isMobile && (
             <>
-              <div style={{ fontWeight: 700, fontSize: 12, color: '#374151', marginBottom: 6, borderTop: '1px solid #e5e7eb', paddingTop: 10 }}>
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: 12,
+                  color: '#374151',
+                  marginBottom: 6,
+                  borderTop: '1px solid #e5e7eb',
+                  paddingTop: 10,
+                }}
+              >
                 Layer Order
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginBottom: 12 }}>
-                <button type="button" onClick={() => moveSelectedNotesLayer('top')} style={styles.toolBtn}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 5,
+                  marginBottom: 12,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => moveSelectedNotesLayer('top')}
+                  style={styles.toolBtn}
+                >
                   Top
                 </button>
-                <button type="button" onClick={() => moveSelectedNotesLayer('bottom')} style={styles.toolBtn}>
+                <button
+                  type="button"
+                  onClick={() => moveSelectedNotesLayer('bottom')}
+                  style={styles.toolBtn}
+                >
                   Bottom
                 </button>
-                <button type="button" onClick={() => moveSelectedNotesLayer('forward')} style={styles.toolBtn}>
+                <button
+                  type="button"
+                  onClick={() => moveSelectedNotesLayer('forward')}
+                  style={styles.toolBtn}
+                >
                   Forward
                 </button>
-                <button type="button" onClick={() => moveSelectedNotesLayer('backward')} style={styles.toolBtn}>
+                <button
+                  type="button"
+                  onClick={() => moveSelectedNotesLayer('backward')}
+                  style={styles.toolBtn}
+                >
                   Backward
                 </button>
               </div>
             </>
           )}
 
-          <div style={{ fontWeight: 700, fontSize: 12, color: '#374151', marginBottom: 6, borderTop: '1px solid #e5e7eb', paddingTop: 10 }}>
+          <div
+            style={{
+              fontWeight: 700,
+              fontSize: 12,
+              color: '#374151',
+              marginBottom: 6,
+              borderTop: '1px solid #e5e7eb',
+              paddingTop: 10,
+            }}
+          >
             View Mode
           </div>
           <div style={{ display: 'flex', gap: 5 }}>
@@ -2179,7 +3074,9 @@ export default function App() {
                 key={mode}
                 type="button"
                 onClick={() => setBoardViewMode(mode)}
-                style={boardViewMode === mode ? styles.activeToolBtn : styles.toolBtn}
+                style={
+                  boardViewMode === mode ? styles.activeToolBtn : styles.toolBtn
+                }
               >
                 {mode.charAt(0).toUpperCase() + mode.slice(1)}
               </button>
@@ -2191,16 +3088,27 @@ export default function App() {
       {confirmDeleteTab && (
         <div style={styles.modalBackdrop}>
           <div style={styles.modalCard}>
-            <h3 style={{ margin: '0 0 8px' }}>Delete "{confirmDeleteTab.title}"?</h3>
+            <h3 style={{ margin: '0 0 8px' }}>
+              Delete "{confirmDeleteTab.title}"?
+            </h3>
             <p style={{ fontSize: 14, color: '#4b5563', marginBottom: 18 }}>
               Are you sure you want to delete this entire{' '}
-              {confirmDeleteTab.type === 'board' ? 'whiteboard' : 'table'}? This cannot be undone.
+              {confirmDeleteTab.type === 'board' ? 'whiteboard' : 'table'}? This
+              cannot be undone.
             </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button onClick={() => setConfirmDeleteTab(null)} style={styles.cancelBtn}>
+            <div
+              style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}
+            >
+              <button
+                onClick={() => setConfirmDeleteTab(null)}
+                style={styles.cancelBtn}
+              >
                 Cancel
               </button>
-              <button onClick={() => confirmRemoveTab(confirmDeleteTab)} style={styles.confirmDeleteBtn}>
+              <button
+                onClick={() => confirmRemoveTab(confirmDeleteTab)}
+                style={styles.confirmDeleteBtn}
+              >
                 Confirm Delete
               </button>
             </div>
@@ -2209,12 +3117,23 @@ export default function App() {
       )}
 
       {activeTab?.type === 'board' && (
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
           <div style={styles.fixedBoardToolbar}>
             <div style={styles.fixedToolbarLeft}>
               <button
                 onClick={() => setToolMode('select')}
-                style={toolMode === 'select' ? styles.activeIconOnlyBtn : styles.iconOnlyBtn}
+                style={
+                  toolMode === 'select'
+                    ? styles.activeIconOnlyBtn
+                    : styles.iconOnlyBtn
+                }
                 title="Select"
               >
                 <MousePointer size={21} />
@@ -2222,20 +3141,32 @@ export default function App() {
 
               <button
                 onClick={() => setToolMode('draw')}
-                style={toolMode === 'draw' ? styles.activeIconOnlyBtn : styles.iconOnlyBtn}
+                style={
+                  toolMode === 'draw'
+                    ? styles.activeIconOnlyBtn
+                    : styles.iconOnlyBtn
+                }
                 title="Draw"
               >
                 <PenTool size={21} />
               </button>
 
-              <button onClick={addNote} style={styles.primaryIconOnlyBtn} title="New Note">
+              <button
+                onClick={addNote}
+                style={styles.primaryIconOnlyBtn}
+                title="New Note"
+              >
                 <StickyNote size={21} />
               </button>
 
               <button
                 onClick={archiveSelectedItems}
                 disabled={!hasAnySelection}
-                style={hasAnySelection ? styles.archiveIconOnlyBtn : styles.disabledIconOnlyBtn}
+                style={
+                  hasAnySelection
+                    ? styles.archiveIconOnlyBtn
+                    : styles.disabledIconOnlyBtn
+                }
                 title="Archive Selected"
               >
                 <Archive size={21} />
@@ -2244,7 +3175,12 @@ export default function App() {
               {toolMode === 'draw' && (
                 <>
                   <label style={styles.controlLabel}>
-                    Pen: <input type="color" value={penColor} onChange={(e) => setPenColor(e.target.value)} />
+                    Pen:{' '}
+                    <input
+                      type="color"
+                      value={penColor}
+                      onChange={(e) => setPenColor(e.target.value)}
+                    />
                   </label>
                   <label style={styles.controlLabel}>
                     Width:{' '}
@@ -2260,7 +3196,12 @@ export default function App() {
                   </label>
                   {activeTab.data.strokes?.length > 0 && (
                     <button
-                      onClick={() => commitTabData(activeTab.id, (d) => ({ ...d, strokes: [] }))}
+                      onClick={() =>
+                        commitTabData(activeTab.id, (d) => ({
+                          ...d,
+                          strokes: [],
+                        }))
+                      }
                       style={styles.archiveBtn}
                     >
                       Clear Ink
@@ -2278,12 +3219,18 @@ export default function App() {
                         key={c.value}
                         title={c.label}
                         onClick={() =>
-                          updateSelectedNotes({ bg_color: c.value }, `Changed note color to ${c.label}`)
+                          updateSelectedNotes(
+                            { bg_color: c.value },
+                            `Changed note color to ${c.label}`
+                          )
                         }
                         style={{
                           ...styles.colorDot,
                           backgroundColor: c.value,
-                          border: primarySelectedNote.bg_color === c.value ? '2px solid #000' : '1px solid #9ca3af'
+                          border:
+                            primarySelectedNote.bg_color === c.value
+                              ? '2px solid #000'
+                              : '1px solid #9ca3af',
                         }}
                       />
                     ))}
@@ -2305,7 +3252,13 @@ export default function App() {
                           `Changed note color to ${e.target.value}`
                         )
                       }
-                      style={{ position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' }}
+                      style={{
+                        position: 'absolute',
+                        opacity: 0,
+                        width: 0,
+                        height: 0,
+                        pointerEvents: 'none',
+                      }}
                     />
                   </label>
 
@@ -2315,7 +3268,10 @@ export default function App() {
                       type="color"
                       value={primarySelectedNote.text_color}
                       onChange={(e) =>
-                        updateSelectedNotes({ text_color: e.target.value }, 'Changed text color')
+                        updateSelectedNotes(
+                          { text_color: e.target.value },
+                          'Changed text color'
+                        )
                       }
                     />
                   </label>
@@ -2323,17 +3279,33 @@ export default function App() {
                   <label style={styles.controlLabel}>
                     Font:{' '}
                     <input
-                      type="number"
-                      min="12"
-                      max="36"
-                      value={primarySelectedNote.font_size}
-                      onChange={(e) =>
+                      type="range"
+                      min="4"
+                      max="100"
+                      value={clampFontSize(primarySelectedNote.font_size)}
+                      onChange={(e) => {
+                        const sz = clampFontSize(e.target.value);
                         updateSelectedNotes(
-                          { font_size: Number(e.target.value) },
-                          `Changed font size to ${e.target.value}px`
-                        )
-                      }
-                      style={{ width: 44, padding: 2 }}
+                          { font_size: sz },
+                          `Changed font size to ${sz}px`
+                        );
+                      }}
+                      style={{ width: 64 }}
+                      title="Font size (4px to 100px)"
+                    />
+                    <input
+                      type="number"
+                      min="4"
+                      max="100"
+                      value={primarySelectedNote.font_size}
+                      onChange={(e) => {
+                        const sz = clampFontSize(e.target.value);
+                        updateSelectedNotes(
+                          { font_size: sz },
+                          `Changed font size to ${sz}px`
+                        );
+                      }}
+                      style={{ width: 52, padding: 2 }}
                     />
                   </label>
 
@@ -2343,7 +3315,10 @@ export default function App() {
                       value={`${primarySelectedNote.width}x${primarySelectedNote.height}`}
                       onChange={(e) => {
                         const [w, h] = e.target.value.split('x').map(Number);
-                        updateSelectedNotes({ width: w, height: h }, `Resized note to ${w}x${h}`);
+                        updateSelectedNotes(
+                          { width: w, height: h },
+                          `Resized note to ${w}x${h}`
+                        );
                       }}
                     >
                       <option value="180x180">Small</option>
@@ -2358,7 +3333,9 @@ export default function App() {
                       e.stopPropagation();
                       setShowMoreSettings((prev) => !prev);
                     }}
-                    style={showMoreSettings ? styles.activeToolBtn : styles.toolBtn}
+                    style={
+                      showMoreSettings ? styles.activeToolBtn : styles.toolBtn
+                    }
                   >
                     See more settings <ChevronDown size={13} />
                   </button>
@@ -2367,22 +3344,52 @@ export default function App() {
             </div>
 
             <div style={styles.fixedToolbarRight}>
-              <span style={styles.lastSavedBadge} title="Last cloud save status">
-                {lastSavedText}
-              </span>
-              <button onClick={() => adjustZoom(-0.15)} style={styles.toolBtn} title="Zoom Out">
+              {showSavedBadge && (
+                <span
+                  style={styles.lastSavedBadge}
+                  title="Last cloud save status"
+                >
+                  {lastSavedText}
+                </span>
+              )}
+              <button
+                onClick={() => adjustZoom(-0.15)}
+                style={styles.toolBtn}
+                title="Zoom Out"
+              >
                 <Minus size={14} />
               </button>
-              <span style={{ fontSize: 12, fontWeight: 600, minWidth: 38, textAlign: 'center' }}>
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  minWidth: 38,
+                  textAlign: 'center',
+                }}
+              >
                 {Math.round(zoom * 100)}%
               </span>
-              <button onClick={() => adjustZoom(0.15)} style={styles.toolBtn} title="Zoom In">
+              <button
+                onClick={() => adjustZoom(0.15)}
+                style={styles.toolBtn}
+                title="Zoom In"
+              >
                 <Plus size={14} />
               </button>
-              <button onClick={handleUndo} disabled={!canUndo} style={canUndo ? styles.toolBtn : styles.disabledBtn} title="Undo">
+              <button
+                onClick={handleUndo}
+                disabled={!canUndo}
+                style={canUndo ? styles.toolBtn : styles.disabledBtn}
+                title="Undo"
+              >
                 <Undo2 size={15} />
               </button>
-              <button onClick={handleRedo} disabled={!canRedo} style={canRedo ? styles.toolBtn : styles.disabledBtn} title="Redo">
+              <button
+                onClick={handleRedo}
+                disabled={!canRedo}
+                style={canRedo ? styles.toolBtn : styles.disabledBtn}
+                title="Redo"
+              >
                 <Redo2 size={15} />
               </button>
             </div>
@@ -2393,7 +3400,12 @@ export default function App() {
             style={{
               ...styles.canvas,
               cursor: toolMode === 'draw' ? 'crosshair' : 'default',
-              backgroundSize: boardViewMode === 'compact' ? '14px 14px' : boardViewMode === 'spacious' ? '32px 32px' : '20px 20px'
+              backgroundSize:
+                boardViewMode === 'compact'
+                  ? '14px 14px'
+                  : boardViewMode === 'spacious'
+                  ? '32px 32px'
+                  : '20px 20px',
             }}
             onContextMenu={(e) => e.preventDefault()}
             onPointerDown={handleCanvasPointerDown}
@@ -2403,14 +3415,20 @@ export default function App() {
             onTouchMove={handleCanvasTouchMove}
             onTouchEnd={handleCanvasTouchEnd}
           >
-            <div style={{ width: 3000 * zoom, height: 3000 * zoom, position: 'relative' }}>
+            <div
+              style={{
+                width: 3000 * zoom,
+                height: 3000 * zoom,
+                position: 'relative',
+              }}
+            >
               <div
                 style={{
                   transform: `scale(${zoom})`,
                   transformOrigin: '0 0',
                   width: 3000,
                   height: 3000,
-                  position: 'relative'
+                  position: 'relative',
                 }}
               >
                 <svg
@@ -2420,14 +3438,21 @@ export default function App() {
                     left: 0,
                     width: 3000,
                     height: 3000,
-                    pointerEvents: toolMode === 'select' ? 'auto' : 'none'
+                    pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
                 >
                   {(activeTab.data.strokes || []).map((s) => {
                     const isSelected = selectedStrokeIds.includes(s.id);
-                    const ptsAttr = s.pointsStr || (s.points || []).map((p) => `${p.x},${p.y}`).join(' ');
+                    const ptsAttr =
+                      s.pointsStr ||
+                      (s.points || []).map((p) => `${p.x},${p.y}`).join(' ');
                     return (
-                      <g key={s.id} style={{ cursor: toolMode === 'select' ? 'move' : 'default' }}>
+                      <g
+                        key={s.id}
+                        style={{
+                          cursor: toolMode === 'select' ? 'move' : 'default',
+                        }}
+                      >
                         <polyline
                           fill="none"
                           stroke="transparent"
@@ -2435,7 +3460,9 @@ export default function App() {
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           points={ptsAttr}
-                          pointerEvents={toolMode === 'select' ? 'stroke' : 'none'}
+                          pointerEvents={
+                            toolMode === 'select' ? 'stroke' : 'none'
+                          }
                           onPointerDown={(e) => handleStrokePointerDown(e, s)}
                         />
                         {isSelected && (
@@ -2473,6 +3500,87 @@ export default function App() {
                   />
                 </svg>
 
+                {(activeTab.data.images || []).map((img, idx) => {
+                  const isImgSelected = selectedImageIds.includes(img.id);
+                  return (
+                    <div
+                      key={img.id}
+                      data-board-image="true"
+                      ref={(el) => {
+                        imageRefs.current[img.id] = el;
+                      }}
+                      onPointerDown={(e) => handleImagePointerDown(e, img)}
+                      onPointerMove={handleImagePointerMove}
+                      onPointerUp={handleImagePointerUp}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedImageIds([img.id]);
+                        setSelectedNoteIds([]);
+                        setSelectedStrokeIds([]);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        zIndex: 20 + idx,
+                        width: img.width,
+                        height: img.height,
+                        transform: `translate3d(${img.pos_x}px, ${img.pos_y}px, 0)`,
+                        borderRadius: 8,
+                        overflow: 'hidden',
+                        boxShadow: isImgSelected
+                          ? '0 0 0 2.5px #2563eb, 0 10px 22px rgba(0,0,0,0.18)'
+                          : '0 6px 14px rgba(0,0,0,0.14)',
+                        cursor: toolMode === 'select' ? 'move' : 'default',
+                        userSelect: 'none',
+                        touchAction: 'none',
+                        pointerEvents: toolMode === 'draw' ? 'none' : 'auto',
+                        backgroundColor: '#fff',
+                      }}
+                    >
+                      <img
+                        src={img.src}
+                        alt={img.title || 'Pasted image'}
+                        draggable={false}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain',
+                          display: 'block',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                      <div
+                        onPointerDown={(e) =>
+                          handleImageResizeDown(e, img, 'right')
+                        }
+                        onPointerMove={handleImagePointerMove}
+                        onPointerUp={handleImagePointerUp}
+                        title="Drag right edge to resize width"
+                        style={styles.resizeRightEdge}
+                      />
+                      <div
+                        onPointerDown={(e) =>
+                          handleImageResizeDown(e, img, 'bottom')
+                        }
+                        onPointerMove={handleImagePointerMove}
+                        onPointerUp={handleImagePointerUp}
+                        title="Drag bottom edge to resize height"
+                        style={styles.resizeBottomEdge}
+                      />
+                      <div
+                        onPointerDown={(e) =>
+                          handleImageResizeDown(e, img, 'bottom-right')
+                        }
+                        onPointerMove={handleImagePointerMove}
+                        onPointerUp={handleImagePointerUp}
+                        title="Drag corner to resize image"
+                        style={styles.resizeCornerHandle}
+                      />
+                    </div>
+                  );
+                })}
+
                 {marqueeBox && (
                   <div
                     style={{
@@ -2484,7 +3592,7 @@ export default function App() {
                       border: '1.5px solid #2563eb',
                       backgroundColor: 'rgba(37, 99, 235, 0.14)',
                       pointerEvents: 'none',
-                      zIndex: 999
+                      zIndex: 999,
                     }}
                   />
                 )}
@@ -2492,7 +3600,11 @@ export default function App() {
                 {(activeTab.data.notes || []).map((note, index) => {
                   const isNoteSelected = selectedNoteIds.includes(note.id);
                   const editorPadding =
-                    boardViewMode === 'compact' ? 6 : boardViewMode === 'spacious' ? 16 : 10;
+                    boardViewMode === 'compact'
+                      ? 6
+                      : boardViewMode === 'spacious'
+                      ? 16
+                      : 10;
 
                   return (
                     <div
@@ -2506,6 +3618,7 @@ export default function App() {
                         if (!selectedNoteIds.includes(note.id)) {
                           setSelectedNoteIds([note.id]);
                           setSelectedStrokeIds([]);
+                          setSelectedImageIds([]);
                         }
                       }}
                       onTouchStart={(e) => handleNoteTouchStart(e, note)}
@@ -2522,7 +3635,7 @@ export default function App() {
                         height: note.height,
                         backgroundColor: note.bg_color,
                         outline: isNoteSelected ? '2px solid #2563eb' : 'none',
-                        pointerEvents: toolMode === 'draw' ? 'none' : 'auto'
+                        pointerEvents: toolMode === 'draw' ? 'none' : 'auto',
                       }}
                     >
                       <div
@@ -2531,19 +3644,39 @@ export default function App() {
                         onPointerUp={handleNotePointerUp}
                         style={styles.dragHandle}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
-                          <span data-tab-grip="true" style={{ touchAction: 'none' }}>⠿</span>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            flex: 1,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span
+                            data-tab-grip="true"
+                            style={{ touchAction: 'none' }}
+                          >
+                            ⠿
+                          </span>
                           {renamingNoteId === note.id ? (
                             <input
                               autoFocus
                               value={noteTitleDraft}
                               onClick={(e) => e.stopPropagation()}
                               onPointerDown={(e) => e.stopPropagation()}
-                              onChange={(e) => setNoteTitleDraft(e.target.value)}
+                              onChange={(e) =>
+                                setNoteTitleDraft(e.target.value)
+                              }
                               onBlur={() => {
-                                const nextTitle = noteTitleDraft.trim() || 'Note';
+                                const nextTitle =
+                                  noteTitleDraft.trim() || 'Note';
                                 if (nextTitle !== (note.title || 'Note')) {
-                                  updateNote(note.id, { title: nextTitle }, `Renamed note to "${nextTitle}"`);
+                                  updateNote(
+                                    note.id,
+                                    { title: nextTitle },
+                                    `Renamed note to "${nextTitle}"`
+                                  );
                                 }
                                 setRenamingNoteId(null);
                               }}
@@ -2568,7 +3701,14 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <span style={{ fontSize: 10, opacity: 0.7, marginLeft: 6, flexShrink: 0 }}>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            opacity: 0.7,
+                            marginLeft: 6,
+                            flexShrink: 0,
+                          }}
+                        >
                           {new Date(note.created_at).toLocaleDateString()}
                         </span>
                       </div>
@@ -2580,6 +3720,7 @@ export default function App() {
                         onFocusNote={(e, n) => {
                           setSelectedNoteIds([n.id]);
                           setSelectedStrokeIds([]);
+                          setSelectedImageIds([]);
                           lastFocusedInput.current = e.currentTarget;
                           preEditSnapshot.current = activeTab.data;
                         }}
@@ -2590,10 +3731,16 @@ export default function App() {
                             const snapshot = preEditSnapshot.current;
                             preEditSnapshot.current = null;
                             setHistoryMap((prev) => {
-                              const entry = prev[activeTab.id] || { past: [], future: [] };
+                              const entry = prev[activeTab.id] || {
+                                past: [],
+                                future: [],
+                              };
                               return {
                                 ...prev,
-                                [activeTab.id]: { past: [...entry.past.slice(-29), snapshot], future: [] }
+                                [activeTab.id]: {
+                                  past: [...entry.past.slice(-29), snapshot],
+                                  future: [],
+                                },
                               };
                             });
                           }
@@ -2610,7 +3757,9 @@ export default function App() {
                       />
 
                       <div
-                        onPointerDown={(e) => handleNoteResizeDown(e, note, 'right')}
+                        onPointerDown={(e) =>
+                          handleNoteResizeDown(e, note, 'right')
+                        }
                         onPointerMove={handleNotePointerMove}
                         onPointerUp={handleNotePointerUp}
                         title="Drag right edge to resize width"
@@ -2618,7 +3767,9 @@ export default function App() {
                       />
 
                       <div
-                        onPointerDown={(e) => handleNoteResizeDown(e, note, 'bottom')}
+                        onPointerDown={(e) =>
+                          handleNoteResizeDown(e, note, 'bottom')
+                        }
                         onPointerMove={handleNotePointerMove}
                         onPointerUp={handleNotePointerUp}
                         title="Drag bottom edge to resize height"
@@ -2626,7 +3777,9 @@ export default function App() {
                       />
 
                       <div
-                        onPointerDown={(e) => handleNoteResizeDown(e, note, 'bottom-right')}
+                        onPointerDown={(e) =>
+                          handleNoteResizeDown(e, note, 'bottom-right')
+                        }
                         onPointerMove={handleNotePointerMove}
                         onPointerUp={handleNotePointerUp}
                         title="Drag corner to resize"
@@ -2642,32 +3795,70 @@ export default function App() {
       )}
 
       {activeTab?.type === 'table' && (
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
           <div style={styles.toolbar}>
             <div style={styles.controlsGroup}>
-              <h3 style={{ margin: 0, fontSize: 15, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                {activeTab.title} ({activeTab.data.rowHeaders.length}×{activeTab.data.colHeaders.length})
+              <h3
+                style={{
+                  margin: 0,
+                  fontSize: 15,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {activeTab.title} ({activeTab.data.rowHeaders.length}×
+                {activeTab.data.colHeaders.length})
               </h3>
 
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                <button onClick={addTableRow} style={styles.toolBtn} title="Add Row">
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  flexShrink: 0,
+                }}
+              >
+                <button
+                  onClick={addTableRow}
+                  style={styles.toolBtn}
+                  title="Add Row"
+                >
                   <Plus size={13} /> Row
                 </button>
                 <button
                   onClick={removeTableRow}
                   disabled={activeTab.data.rowHeaders.length <= 1}
-                  style={activeTab.data.rowHeaders.length <= 1 ? styles.disabledBtn : styles.toolBtn}
+                  style={
+                    activeTab.data.rowHeaders.length <= 1
+                      ? styles.disabledBtn
+                      : styles.toolBtn
+                  }
                   title="Remove Last Row"
                 >
                   <Minus size={13} /> Row
                 </button>
-                <button onClick={addTableCol} style={styles.toolBtn} title="Add Column">
+                <button
+                  onClick={addTableCol}
+                  style={styles.toolBtn}
+                  title="Add Column"
+                >
                   <Plus size={13} /> Col
                 </button>
                 <button
                   onClick={removeTableCol}
                   disabled={activeTab.data.colHeaders.length <= 1}
-                  style={activeTab.data.colHeaders.length <= 1 ? styles.disabledBtn : styles.toolBtn}
+                  style={
+                    activeTab.data.colHeaders.length <= 1
+                      ? styles.disabledBtn
+                      : styles.toolBtn
+                  }
                   title="Remove Last Column"
                 >
                   <Minus size={13} /> Col
@@ -2679,37 +3870,80 @@ export default function App() {
                 <input
                   type="color"
                   value={activeTab.data.textColor || '#111827'}
-                  onChange={(e) => commitTabData(activeTab.id, (d) => ({ ...d, textColor: e.target.value }))}
+                  onChange={(e) =>
+                    commitTabData(activeTab.id, (d) => ({
+                      ...d,
+                      textColor: e.target.value,
+                    }))
+                  }
                 />
               </label>
 
               <label style={styles.controlLabel}>
                 Font:{' '}
                 <input
+                  type="range"
+                  min="4"
+                  max="100"
+                  value={clampFontSize(activeTab.data.fontSize || 14)}
+                  onChange={(e) =>
+                    commitTabData(activeTab.id, (d) => ({
+                      ...d,
+                      fontSize: clampFontSize(e.target.value),
+                    }))
+                  }
+                  style={{ width: 64 }}
+                  title="Table font size (4px to 100px)"
+                />
+                <input
                   type="number"
-                  min="11"
-                  max="28"
+                  min="4"
+                  max="100"
                   value={activeTab.data.fontSize || 14}
-                  onChange={(e) => commitTabData(activeTab.id, (d) => ({ ...d, fontSize: Number(e.target.value) }))}
-                  style={{ width: 48, padding: 3 }}
+                  onChange={(e) =>
+                    commitTabData(activeTab.id, (d) => ({
+                      ...d,
+                      fontSize: clampFontSize(e.target.value),
+                    }))
+                  }
+                  style={{ width: 54, padding: 3 }}
                 />
               </label>
 
               <label style={styles.controlLabel}>
                 Cell Fill:{' '}
-                {['', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e5e7eb'].map((c) => {
-                  const activeColor = selectedCellKey ? activeTab.data.cellColors?.[selectedCellKey] || '' : '';
+                {[
+                  '',
+                  '#fef08a',
+                  '#bbf7d0',
+                  '#bfdbfe',
+                  '#fbcfe8',
+                  '#fed7aa',
+                  '#e5e7eb',
+                ].map((c) => {
+                  const activeColor = selectedCellKey
+                    ? activeTab.data.cellColors?.[selectedCellKey] || ''
+                    : '';
                   return (
                     <span
                       key={c || 'none'}
                       onClick={() => setCellBackgroundColor(c)}
-                      title={selectedCellKey ? (c ? `Fill cell ${c}` : 'Clear cell fill') : 'Select a cell first'}
+                      title={
+                        selectedCellKey
+                          ? c
+                            ? `Fill cell ${c}`
+                            : 'Clear cell fill'
+                          : 'Select a cell first'
+                      }
                       style={{
                         ...styles.colorDot,
                         backgroundColor: c || '#ffffff',
                         opacity: selectedCellKey ? 1 : 0.45,
-                        border: activeColor === c && selectedCellKey ? '2px solid #000' : '1px solid #9ca3af',
-                        position: 'relative'
+                        border:
+                          activeColor === c && selectedCellKey
+                            ? '2px solid #000'
+                            : '1px solid #9ca3af',
+                        position: 'relative',
                       }}
                     >
                       {!c && (
@@ -2722,7 +3956,7 @@ export default function App() {
                             justifyContent: 'center',
                             fontSize: 10,
                             color: '#dc2626',
-                            fontWeight: 700
+                            fontWeight: 700,
                           }}
                         >
                           ×
@@ -2734,7 +3968,9 @@ export default function App() {
                 {selectedCellKey && (
                   <input
                     type="color"
-                    value={activeTab.data.cellColors?.[selectedCellKey] || '#ffffff'}
+                    value={
+                      activeTab.data.cellColors?.[selectedCellKey] || '#ffffff'
+                    }
                     onChange={(e) => setCellBackgroundColor(e.target.value)}
                     title="Custom cell fill color"
                   />
@@ -2742,21 +3978,50 @@ export default function App() {
               </label>
             </div>
 
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-              <span style={styles.lastSavedBadge} title="Last cloud save status">
-                {lastSavedText}
-              </span>
-              <button onClick={handleUndo} disabled={!canUndo} style={canUndo ? styles.toolBtn : styles.disabledBtn}>
+            <div
+              style={{
+                marginLeft: 'auto',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                flexShrink: 0,
+              }}
+            >
+              {showSavedBadge && (
+                <span
+                  style={styles.lastSavedBadge}
+                  title="Last cloud save status"
+                >
+                  {lastSavedText}
+                </span>
+              )}
+              <button
+                onClick={handleUndo}
+                disabled={!canUndo}
+                style={canUndo ? styles.toolBtn : styles.disabledBtn}
+              >
                 <Undo2 size={15} />
               </button>
-              <button onClick={handleRedo} disabled={!canRedo} style={canRedo ? styles.toolBtn : styles.disabledBtn}>
+              <button
+                onClick={handleRedo}
+                disabled={!canRedo}
+                style={canRedo ? styles.toolBtn : styles.disabledBtn}
+              >
                 <Redo2 size={15} />
               </button>
             </div>
           </div>
 
           <div style={{ padding: 20, overflow: 'auto', flex: 1 }}>
-            <table style={{ ...styles.table, minWidth: Math.max(600, (activeTab.data.colHeaders.length + 1) * 160) }}>
+            <table
+              style={{
+                ...styles.table,
+                minWidth: Math.max(
+                  600,
+                  (activeTab.data.colHeaders.length + 1) * 160
+                ),
+              }}
+            >
               <thead>
                 <tr>
                   <th style={styles.cornerCell}>Row / Col</th>
@@ -2770,7 +4035,10 @@ export default function App() {
                         style={{
                           ...styles.headerCell,
                           backgroundColor: bg,
-                          outline: selectedCellKey === hdrKey ? '2px solid #2563eb' : 'none'
+                          outline:
+                            selectedCellKey === hdrKey
+                              ? '2px solid #2563eb'
+                              : 'none',
                         }}
                       >
                         <textarea
@@ -2800,9 +4068,14 @@ export default function App() {
                               setHistoryMap((prev) => ({
                                 ...prev,
                                 [activeTab.id]: {
-                                  past: [...(prev[activeTab.id]?.past || []).slice(-29), snapshot],
-                                  future: []
-                                }
+                                  past: [
+                                    ...(prev[activeTab.id]?.past || []).slice(
+                                      -29
+                                    ),
+                                    snapshot,
+                                  ],
+                                  future: [],
+                                },
                               }));
                             }
                             keepFocusIfEnabled(e);
@@ -2810,7 +4083,7 @@ export default function App() {
                           style={{
                             ...styles.headerInput,
                             color: activeTab.data.textColor,
-                            fontSize: activeTab.data.fontSize
+                            fontSize: activeTab.data.fontSize,
                           }}
                         />
                       </th>
@@ -2821,7 +4094,8 @@ export default function App() {
               <tbody>
                 {activeTab.data.rowHeaders.map((row, rIdx) => {
                   const rowHdrKey = `row-${rIdx}`;
-                  const rowBg = activeTab.data.cellColors?.[rowHdrKey] || '#f9fafb';
+                  const rowBg =
+                    activeTab.data.cellColors?.[rowHdrKey] || '#f9fafb';
                   return (
                     <tr key={rIdx}>
                       <td
@@ -2829,7 +4103,10 @@ export default function App() {
                         style={{
                           ...styles.headerCell,
                           backgroundColor: rowBg,
-                          outline: selectedCellKey === rowHdrKey ? '2px solid #2563eb' : 'none'
+                          outline:
+                            selectedCellKey === rowHdrKey
+                              ? '2px solid #2563eb'
+                              : 'none',
                         }}
                       >
                         <textarea
@@ -2859,9 +4136,14 @@ export default function App() {
                               setHistoryMap((prev) => ({
                                 ...prev,
                                 [activeTab.id]: {
-                                  past: [...(prev[activeTab.id]?.past || []).slice(-29), snapshot],
-                                  future: []
-                                }
+                                  past: [
+                                    ...(prev[activeTab.id]?.past || []).slice(
+                                      -29
+                                    ),
+                                    snapshot,
+                                  ],
+                                  future: [],
+                                },
                               }));
                             }
                             keepFocusIfEnabled(e);
@@ -2869,13 +4151,14 @@ export default function App() {
                           style={{
                             ...styles.headerInput,
                             color: activeTab.data.textColor,
-                            fontSize: activeTab.data.fontSize
+                            fontSize: activeTab.data.fontSize,
                           }}
                         />
                       </td>
                       {activeTab.data.colHeaders.map((_, cIdx) => {
                         const key = `${rIdx}-${cIdx}`;
-                        const cellBg = activeTab.data.cellColors?.[key] || '#ffffff';
+                        const cellBg =
+                          activeTab.data.cellColors?.[key] || '#ffffff';
                         return (
                           <td
                             key={key}
@@ -2883,7 +4166,10 @@ export default function App() {
                             style={{
                               ...styles.dataCell,
                               backgroundColor: cellBg,
-                              outline: selectedCellKey === key ? '2px solid #2563eb' : 'none'
+                              outline:
+                                selectedCellKey === key
+                                  ? '2px solid #2563eb'
+                                  : 'none',
                             }}
                           >
                             <textarea
@@ -2901,7 +4187,7 @@ export default function App() {
                                   activeTab.id,
                                   (d) => ({
                                     ...d,
-                                    cells: { ...d.cells, [key]: val }
+                                    cells: { ...d.cells, [key]: val },
                                   }),
                                   false
                                 );
@@ -2913,9 +4199,14 @@ export default function App() {
                                   setHistoryMap((prev) => ({
                                     ...prev,
                                     [activeTab.id]: {
-                                      past: [...(prev[activeTab.id]?.past || []).slice(-29), snapshot],
-                                      future: []
-                                    }
+                                      past: [
+                                        ...(
+                                          prev[activeTab.id]?.past || []
+                                        ).slice(-29),
+                                        snapshot,
+                                      ],
+                                      future: [],
+                                    },
                                   }));
                                 }
                                 keepFocusIfEnabled(e);
@@ -2924,7 +4215,7 @@ export default function App() {
                                 ...styles.cellInput,
                                 backgroundColor: 'transparent',
                                 color: activeTab.data.textColor,
-                                fontSize: activeTab.data.fontSize
+                                fontSize: activeTab.data.fontSize,
                               }}
                             />
                           </td>
@@ -2942,26 +4233,59 @@ export default function App() {
       {activeTabId === 'archive' && (
         <div style={{ padding: 20, overflowY: 'auto', flex: 1 }}>
           <h3 style={{ marginTop: 0 }}>Archived Notes & Edit History</h3>
-          {ws.archive.length === 0 && <p style={{ color: '#6b7280' }}>No archived notes yet.</p>}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+          {ws.archive.length === 0 && (
+            <p style={{ color: '#6b7280' }}>No archived notes yet.</p>
+          )}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+              gap: 16,
+            }}
+          >
             {ws.archive.map((note) => (
-              <div key={note.id} style={{ ...styles.archiveCard, borderLeft: `6px solid ${note.bg_color}` }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#6b7280', marginBottom: 4 }}>
+              <div
+                key={note.id}
+                style={{
+                  ...styles.archiveCard,
+                  borderLeft: `6px solid ${note.bg_color}`,
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#6b7280',
+                    marginBottom: 4,
+                  }}
+                >
                   {note.title || 'Note'}
                 </div>
-                <p style={{ fontWeight: 600, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>
+                <p
+                  style={{
+                    fontWeight: 600,
+                    margin: '0 0 8px',
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
                   {note.content || '(Empty note)'}
                 </p>
-                <div style={{ fontSize: 12, color: '#4b5563', marginBottom: 8 }}>
+                <div
+                  style={{ fontSize: 12, color: '#4b5563', marginBottom: 8 }}
+                >
                   <div>
-                    <strong>Board:</strong> {note.originTabTitle || 'Main Board'}
+                    <strong>Board:</strong>{' '}
+                    {note.originTabTitle || 'Main Board'}
                   </div>
                   <div>
-                    <strong>Created:</strong> {new Date(note.created_at).toLocaleString()}
+                    <strong>Created:</strong>{' '}
+                    {new Date(note.created_at).toLocaleString()}
                   </div>
                   <div>
                     <strong>Ended:</strong>{' '}
-                    {note.ended_at ? new Date(note.ended_at).toLocaleString() : 'N/A'}
+                    {note.ended_at
+                      ? new Date(note.ended_at).toLocaleString()
+                      : 'N/A'}
                   </div>
                 </div>
                 <div style={styles.historyBox}>
@@ -2972,18 +4296,28 @@ export default function App() {
                       marginBottom: 4,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 4
+                      gap: 4,
                     }}
                   >
                     <Clock size={12} /> Modification Log:
                   </div>
                   {(note.edit_history || []).map((entry, idx) => (
-                    <div key={idx} style={{ fontSize: 11, color: '#374151', marginBottom: 2 }}>
+                    <div
+                      key={idx}
+                      style={{
+                        fontSize: 11,
+                        color: '#374151',
+                        marginBottom: 2,
+                      }}
+                    >
                       [{entry.time}] {entry.change}
                     </div>
                   ))}
                 </div>
-                <button onClick={() => restoreArchivedNote(note)} style={styles.restoreBtn}>
+                <button
+                  onClick={() => restoreArchivedNote(note)}
+                  style={styles.restoreBtn}
+                >
                   <RotateCcw size={13} /> Restore to Board
                 </button>
               </div>
@@ -3003,29 +4337,290 @@ const styles = {
     fontFamily: 'system-ui, sans-serif',
     backgroundColor: '#f3f4f6',
     overscrollBehavior: 'none',
-    overflow: 'hidden'
+    overflow: 'hidden',
   },
-  authContainer: {
-    height: '100vh',
+  crimsonAuthPage: {
+    minHeight: '100vh',
     display: 'flex',
+    alignItems: 'stretch',
+    justifyContent: 'center',
+    padding: '20px 16px',
+    background:
+      'radial-gradient(circle at 12% 10%, rgba(255, 42, 133, 0.36), transparent 42%), radial-gradient(circle at 88% 18%, rgba(225, 29, 72, 0.42), transparent 45%), linear-gradient(145deg, #2a0414 0%, #580828 48%, #38051c 100%)',
+    color: '#fff',
+    fontFamily: 'system-ui, -apple-system, sans-serif',
+    boxSizing: 'border-box',
+  },
+  crimsonAuthContainer: {
+    width: '100%',
+    maxWidth: 1080,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  topInfoCard: {
+    background:
+      'linear-gradient(120deg, rgba(190, 18, 60, 0.72), rgba(162, 28, 175, 0.66))',
+    border: '1px solid rgba(255, 130, 185, 0.42)',
+    borderRadius: 16,
+    padding: '16px 20px',
+    boxShadow: '0 14px 30px rgba(0, 0, 0, 0.28)',
+    backdropFilter: 'blur(10px)',
+  },
+  infoBadgeRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  infoPill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    color: '#ffe4f1',
+    padding: '4px 10px',
+    borderRadius: 999,
+    fontSize: 12,
+    fontWeight: 700,
+  },
+  infoRangePill: {
+    fontSize: 12,
+    fontWeight: 600,
+    color: '#ffd6e7',
+    backgroundColor: 'rgba(42, 4, 20, 0.45)',
+    padding: '4px 10px',
+    borderRadius: 999,
+    border: '1px solid rgba(255, 150, 195, 0.28)',
+  },
+  infoCardTitleRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  brandWordmark: {
+    margin: 0,
+    fontSize: 34,
+    fontWeight: 900,
+    letterSpacing: '-0.03em',
+    background: 'linear-gradient(90deg, #ffffff 0%, #ff9ec7 48%, #ff4da6 100%)',
+    WebkitBackgroundClip: 'text',
+    WebkitTextFillColor: 'transparent',
+    textShadow: '0 6px 24px rgba(255, 42, 133, 0.35)',
+  },
+  topInfoText: {
+    margin: 0,
+    fontSize: 14,
+    color: '#ffe4ef',
+    maxWidth: 660,
+    lineHeight: 1.45,
+  },
+  authSplitGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+    gap: 18,
+    alignItems: 'stretch',
+  },
+  crimsonLoginCard: {
+    background:
+      'linear-gradient(165deg, rgba(136, 19, 55, 0.88), rgba(112, 26, 117, 0.86))',
+    border: '1px solid rgba(255, 115, 175, 0.38)',
+    padding: 28,
+    borderRadius: 16,
+    boxShadow: '0 16px 34px rgba(0, 0, 0, 0.34)',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'center',
+  },
+  loginCardHeading: {
+    margin: '0 0 6px',
+    fontSize: 22,
+    fontWeight: 800,
+    color: '#fff',
+  },
+  loginCardSub: {
+    color: '#ffd1e6',
+    fontSize: 14,
+    margin: '0 0 20px',
+    lineHeight: 1.45,
+  },
+  crimsonInput: {
+    padding: '11px 13px',
+    borderRadius: 8,
+    border: '1px solid rgba(255, 165, 205, 0.45)',
+    backgroundColor: 'rgba(36, 4, 18, 0.52)',
+    color: '#fff',
+    fontSize: 14,
+    outline: 'none',
+  },
+  magentaSubmitBtn: {
+    display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f3f4f6',
-    fontFamily: 'system-ui, sans-serif'
+    gap: 8,
+    background: 'linear-gradient(90deg, #e11d48 0%, #db2777 55%, #c026d3 100%)',
+    color: '#fff',
+    border: '1px solid rgba(255, 190, 220, 0.45)',
+    padding: '11px 14px',
+    borderRadius: 8,
+    cursor: 'pointer',
+    fontWeight: 700,
+    fontSize: 14,
+    boxShadow: '0 8px 20px rgba(219, 39, 119, 0.4)',
   },
-  authCard: {
-    backgroundColor: '#fff',
-    padding: 32,
-    borderRadius: 12,
-    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+  roseGoogleBtn: {
     width: '100%',
-    maxWidth: 360
+    marginTop: 10,
+    padding: '9px 14px',
+    borderRadius: 8,
+    border: '1px solid rgba(255, 175, 210, 0.45)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    color: '#fff',
+    cursor: 'pointer',
+    fontWeight: 700,
+    fontSize: 14,
+  },
+  showcasePanel: {
+    background:
+      'linear-gradient(160deg, rgba(159, 18, 57, 0.66), rgba(134, 25, 143, 0.64))',
+    border: '1px solid rgba(255, 120, 180, 0.35)',
+    borderRadius: 16,
+    padding: 22,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    gap: 14,
+    boxShadow: '0 16px 34px rgba(0, 0, 0, 0.3)',
+  },
+  showcaseHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  showcaseTag: {
+    fontSize: 12,
+    fontWeight: 800,
+    letterSpacing: '0.06em',
+    textTransform: 'uppercase',
+    color: '#ff9ec7',
+  },
+  featureDots: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+  },
+  featureDotBtn: {
+    height: 9,
+    borderRadius: 999,
+    border: 'none',
+    cursor: 'pointer',
+    padding: 0,
+    transition: 'all 0.25s ease',
+  },
+  animatedFeatureStage: {
+    background:
+      'linear-gradient(135deg, rgba(225, 29, 72, 0.46), rgba(192, 38, 211, 0.44))',
+    border: '1px solid rgba(255, 165, 205, 0.45)',
+    borderRadius: 14,
+    padding: 18,
+    boxShadow: '0 10px 24px rgba(255, 42, 133, 0.22)',
+  },
+  animatedIconBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    background: 'linear-gradient(135deg, #f43f5e, #d946ef)',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    boxShadow: '0 6px 16px rgba(217, 70, 239, 0.45)',
+  },
+  featureStageBadge: {
+    fontSize: 11,
+    fontWeight: 700,
+    color: '#ffd1e6',
+    marginBottom: 4,
+  },
+  featureStageTitle: {
+    margin: '0 0 6px',
+    fontSize: 18,
+    fontWeight: 800,
+    color: '#fff',
+  },
+  featureStageDesc: {
+    margin: '0 0 12px',
+    fontSize: 13.5,
+    lineHeight: 1.5,
+    color: '#ffe8f2',
+  },
+  progressTrack: {
+    width: '100%',
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    background: 'linear-gradient(90deg, #fda4af, #ff2a85, #f0abfc)',
+  },
+  descriptionCard: {
+    backgroundColor: 'rgba(36, 4, 18, 0.44)',
+    border: '1px solid rgba(255, 150, 195, 0.26)',
+    borderRadius: 12,
+    padding: 14,
+  },
+  descriptionTitle: {
+    fontSize: 13,
+    fontWeight: 800,
+    color: '#ff9ec7',
+    marginBottom: 4,
+  },
+  descriptionBody: {
+    margin: '0 0 10px',
+    fontSize: 13,
+    lineHeight: 1.48,
+    color: '#ffe4ef',
+  },
+  miniCapabilityChips: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  miniChip: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    fontSize: 11.5,
+    fontWeight: 700,
+    color: '#fff',
+    backgroundColor: 'rgba(219, 39, 119, 0.38)',
+    border: '1px solid rgba(255, 165, 205, 0.35)',
+    padding: '4px 9px',
+    borderRadius: 999,
+  },
+  developerFooter: {
+    textAlign: 'center',
+    fontSize: 12.5,
+    fontWeight: 600,
+    color: '#ffc2dc',
+    padding: '6px 12px',
+    borderRadius: 10,
+    backgroundColor: 'rgba(36, 4, 18, 0.45)',
+    border: '1px solid rgba(255, 140, 190, 0.25)',
   },
   input: {
     padding: '10px 12px',
     borderRadius: 6,
     border: '1px solid #d1d5db',
-    fontSize: 14
+    fontSize: 14,
   },
   primaryBtn: {
     display: 'inline-flex',
@@ -3040,7 +4635,7 @@ const styles = {
     cursor: 'pointer',
     fontWeight: 600,
     fontSize: 13,
-    flexShrink: 0
+    flexShrink: 0,
   },
   iconOnlyBtn: {
     display: 'inline-flex',
@@ -3053,7 +4648,7 @@ const styles = {
     border: '1px solid #d1d5db',
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0
+    flexShrink: 0,
   },
   activeIconOnlyBtn: {
     display: 'inline-flex',
@@ -3066,7 +4661,7 @@ const styles = {
     border: '1px solid #111827',
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0
+    flexShrink: 0,
   },
   primaryIconOnlyBtn: {
     display: 'inline-flex',
@@ -3079,7 +4674,7 @@ const styles = {
     border: 'none',
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0
+    flexShrink: 0,
   },
   archiveIconOnlyBtn: {
     display: 'inline-flex',
@@ -3092,7 +4687,7 @@ const styles = {
     border: '1px solid #fecaca',
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0
+    flexShrink: 0,
   },
   disabledIconOnlyBtn: {
     display: 'inline-flex',
@@ -3105,7 +4700,7 @@ const styles = {
     border: '1px solid #e5e7eb',
     borderRadius: 6,
     cursor: 'not-allowed',
-    flexShrink: 0
+    flexShrink: 0,
   },
   rgbPlusBtn: {
     display: 'inline-flex',
@@ -3119,7 +4714,7 @@ const styles = {
     color: '#111827',
     cursor: 'pointer',
     padding: 0,
-    flexShrink: 0
+    flexShrink: 0,
   },
   googleBtn: {
     width: '100%',
@@ -3130,7 +4725,7 @@ const styles = {
     backgroundColor: '#fff',
     cursor: 'pointer',
     fontWeight: 600,
-    fontSize: 14
+    fontSize: 14,
   },
   tabStrip: {
     display: 'flex',
@@ -3142,7 +4737,7 @@ const styles = {
     gap: 8,
     flexShrink: 0,
     position: 'relative',
-    zIndex: 40
+    zIndex: 40,
   },
   tabScrollArea: {
     display: 'flex',
@@ -3151,7 +4746,7 @@ const styles = {
     overflowX: 'auto',
     touchAction: 'pan-x',
     WebkitOverflowScrolling: 'touch',
-    flex: 1
+    flex: 1,
   },
   tab: {
     display: 'flex',
@@ -3166,7 +4761,7 @@ const styles = {
     fontSize: 13,
     whiteSpace: 'nowrap',
     userSelect: 'none',
-    touchAction: 'pan-x'
+    touchAction: 'pan-x',
   },
   activeTab: {
     display: 'flex',
@@ -3182,7 +4777,7 @@ const styles = {
     fontWeight: 600,
     whiteSpace: 'nowrap',
     userSelect: 'none',
-    touchAction: 'pan-x'
+    touchAction: 'pan-x',
   },
   groupPill: {
     padding: '4px 10px',
@@ -3192,7 +4787,7 @@ const styles = {
     color: '#fff',
     cursor: 'pointer',
     marginRight: 2,
-    whiteSpace: 'nowrap'
+    whiteSpace: 'nowrap',
   },
   renameInput: {
     width: 90,
@@ -3200,7 +4795,7 @@ const styles = {
     padding: '1px 4px',
     borderRadius: 4,
     border: '1px solid #2563eb',
-    outline: 'none'
+    outline: 'none',
   },
   addTabBtn: {
     display: 'flex',
@@ -3212,7 +4807,7 @@ const styles = {
     padding: 6,
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0
+    flexShrink: 0,
   },
   dropdownMenu: {
     position: 'fixed',
@@ -3223,7 +4818,7 @@ const styles = {
     zIndex: 999,
     minWidth: 175,
     overflow: 'hidden',
-    border: '1px solid #d1d5db'
+    border: '1px solid #d1d5db',
   },
   settingsPopover: {
     position: 'absolute',
@@ -3236,7 +4831,7 @@ const styles = {
     boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
     zIndex: 120,
     width: 240,
-    border: '1px solid #e5e7eb'
+    border: '1px solid #e5e7eb',
   },
   moreSettingsPopover: {
     position: 'fixed',
@@ -3249,7 +4844,7 @@ const styles = {
     boxShadow: '0 10px 25px rgba(0,0,0,0.22)',
     zIndex: 250,
     width: 230,
-    border: '1px solid #d1d5db'
+    border: '1px solid #d1d5db',
   },
   contextMenu: {
     position: 'fixed',
@@ -3260,7 +4855,7 @@ const styles = {
     zIndex: 100,
     minWidth: 185,
     overflow: 'hidden',
-    border: '1px solid #e5e7eb'
+    border: '1px solid #e5e7eb',
   },
   menuItem: {
     display: 'flex',
@@ -3269,7 +4864,7 @@ const styles = {
     padding: '10px 14px',
     fontSize: 13,
     cursor: 'pointer',
-    backgroundColor: '#fff'
+    backgroundColor: '#fff',
   },
   modalBackdrop: {
     position: 'fixed',
@@ -3278,7 +4873,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 200
+    zIndex: 200,
   },
   modalCard: {
     backgroundColor: '#fff',
@@ -3286,7 +4881,7 @@ const styles = {
     borderRadius: 12,
     maxWidth: 380,
     width: '90%',
-    boxShadow: '0 10px 25px rgba(0,0,0,0.2)'
+    boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
   },
   cancelBtn: {
     padding: '8px 14px',
@@ -3294,7 +4889,7 @@ const styles = {
     border: '1px solid #d1d5db',
     backgroundColor: '#fff',
     cursor: 'pointer',
-    fontWeight: 600
+    fontWeight: 600,
   },
   confirmDeleteBtn: {
     padding: '8px 14px',
@@ -3303,7 +4898,7 @@ const styles = {
     backgroundColor: '#dc2626',
     color: '#fff',
     cursor: 'pointer',
-    fontWeight: 600
+    fontWeight: 600,
   },
   iconTopBtn: {
     background: 'transparent',
@@ -3312,7 +4907,7 @@ const styles = {
     padding: '6px 8px',
     borderRadius: 6,
     cursor: 'pointer',
-    marginBottom: 4
+    marginBottom: 4,
   },
   logoutBtn: {
     background: 'transparent',
@@ -3321,7 +4916,7 @@ const styles = {
     padding: '6px 8px',
     borderRadius: 6,
     cursor: 'pointer',
-    marginBottom: 4
+    marginBottom: 4,
   },
   fixedBoardToolbar: {
     display: 'flex',
@@ -3335,7 +4930,7 @@ const styles = {
     borderBottom: '1px solid #e5e7eb',
     gap: 8,
     flexShrink: 0,
-    overflow: 'hidden'
+    overflow: 'hidden',
   },
   fixedToolbarLeft: {
     display: 'flex',
@@ -3345,13 +4940,13 @@ const styles = {
     minWidth: 0,
     overflowX: 'auto',
     whiteSpace: 'nowrap',
-    scrollbarWidth: 'none'
+    scrollbarWidth: 'none',
   },
   fixedToolbarRight: {
     display: 'flex',
     alignItems: 'center',
     gap: 5,
-    flexShrink: 0
+    flexShrink: 0,
   },
   lastSavedBadge: {
     fontSize: 11,
@@ -3364,7 +4959,7 @@ const styles = {
     whiteSpace: 'nowrap',
     minWidth: 118,
     textAlign: 'center',
-    flexShrink: 0
+    flexShrink: 0,
   },
   toolbar: {
     display: 'flex',
@@ -3379,14 +4974,14 @@ const styles = {
     padding: '0 14px',
     backgroundColor: '#fff',
     borderBottom: '1px solid #e5e7eb',
-    flexShrink: 0
+    flexShrink: 0,
   },
   controlsGroup: {
     display: 'flex',
     flexWrap: 'nowrap',
     alignItems: 'center',
     gap: 10,
-    flexShrink: 0
+    flexShrink: 0,
   },
   toolBtn: {
     display: 'inline-flex',
@@ -3401,7 +4996,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 500,
     whiteSpace: 'nowrap',
-    flexShrink: 0
+    flexShrink: 0,
   },
   activeToolBtn: {
     display: 'inline-flex',
@@ -3416,7 +5011,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 600,
     whiteSpace: 'nowrap',
-    flexShrink: 0
+    flexShrink: 0,
   },
   disabledBtn: {
     display: 'inline-flex',
@@ -3430,7 +5025,7 @@ const styles = {
     cursor: 'not-allowed',
     fontSize: 13,
     whiteSpace: 'nowrap',
-    flexShrink: 0
+    flexShrink: 0,
   },
   controlLabel: {
     display: 'inline-flex',
@@ -3439,7 +5034,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 500,
     whiteSpace: 'nowrap',
-    flexShrink: 0
+    flexShrink: 0,
   },
   colorDot: {
     width: 18,
@@ -3447,7 +5042,7 @@ const styles = {
     borderRadius: '50%',
     cursor: 'pointer',
     display: 'inline-block',
-    flexShrink: 0
+    flexShrink: 0,
   },
   archiveBtn: {
     display: 'inline-flex',
@@ -3462,7 +5057,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 600,
     whiteSpace: 'nowrap',
-    flexShrink: 0
+    flexShrink: 0,
   },
   canvas: {
     position: 'relative',
@@ -3471,7 +5066,7 @@ const styles = {
     overscrollBehavior: 'none',
     touchAction: 'none',
     backgroundImage: 'radial-gradient(#d1d5db 1px, transparent 1px)',
-    backgroundSize: '20px 20px'
+    backgroundSize: '20px 20px',
   },
   stickyNote: {
     position: 'absolute',
@@ -3480,7 +5075,7 @@ const styles = {
     borderRadius: 8,
     boxShadow: '0 6px 14px rgba(0,0,0,0.12)',
     overflow: 'hidden',
-    willChange: 'transform'
+    willChange: 'transform',
   },
   dragHandle: {
     display: 'flex',
@@ -3492,7 +5087,7 @@ const styles = {
     fontSize: 12,
     fontWeight: 700,
     userSelect: 'none',
-    touchAction: 'none'
+    touchAction: 'none',
   },
   noteTitleText: {
     cursor: 'text',
@@ -3500,7 +5095,7 @@ const styles = {
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     padding: '1px 4px',
-    borderRadius: 4
+    borderRadius: 4,
   },
   noteTitleInput: {
     width: '100%',
@@ -3512,7 +5107,7 @@ const styles = {
     border: '1px solid #2563eb',
     backgroundColor: '#fff',
     color: '#111827',
-    outline: 'none'
+    outline: 'none',
   },
   noteRichEditor: {
     flex: 1,
@@ -3528,55 +5123,56 @@ const styles = {
     boxSizing: 'border-box',
     touchAction: 'pan-y',
     whiteSpace: 'pre-wrap',
-    wordBreak: 'break-word'
+    wordBreak: 'break-word',
   },
   resizeRightEdge: {
     position: 'absolute',
     top: 0,
     right: 0,
-    width: 7,
+    width: 16,
     height: '100%',
     cursor: 'ew-resize',
-    touchAction: 'none'
+    touchAction: 'none',
   },
   resizeBottomEdge: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     width: '100%',
-    height: 7,
+    height: 16,
     cursor: 'ns-resize',
-    touchAction: 'none'
+    touchAction: 'none',
   },
   resizeCornerHandle: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 14,
-    height: 14,
+    width: 24,
+    height: 24,
     cursor: 'nwse-resize',
     touchAction: 'none',
-    background: 'linear-gradient(135deg, transparent 50%, rgba(0,0,0,0.22) 50%)'
+    background:
+      'linear-gradient(135deg, transparent 50%, rgba(0,0,0,0.28) 50%)',
   },
   table: {
     borderCollapse: 'collapse',
     width: '100%',
     tableLayout: 'fixed',
     backgroundColor: '#fff',
-    boxShadow: '0 2px 6px rgba(0,0,0,0.06)'
+    boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
   },
   cornerCell: {
     border: '1px solid #d1d5db',
     padding: 8,
     backgroundColor: '#e5e7eb',
     fontSize: 13,
-    width: 140
+    width: 140,
   },
   headerCell: {
     border: '1px solid #d1d5db',
     padding: 4,
     backgroundColor: '#f9fafb',
-    verticalAlign: 'top'
+    verticalAlign: 'top',
   },
   headerInput: {
     width: '100%',
@@ -3589,12 +5185,12 @@ const styles = {
     whiteSpace: 'pre-wrap',
     wordWrap: 'break-word',
     fontFamily: 'inherit',
-    boxSizing: 'border-box'
+    boxSizing: 'border-box',
   },
   dataCell: {
     border: '1px solid #d1d5db',
     padding: 4,
-    verticalAlign: 'top'
+    verticalAlign: 'top',
   },
   cellInput: {
     width: '100%',
@@ -3605,13 +5201,13 @@ const styles = {
     whiteSpace: 'pre-wrap',
     wordWrap: 'break-word',
     fontFamily: 'inherit',
-    boxSizing: 'border-box'
+    boxSizing: 'border-box',
   },
   archiveCard: {
     backgroundColor: '#fff',
     padding: 16,
     borderRadius: 8,
-    boxShadow: '0 2px 6px rgba(0,0,0,0.06)'
+    boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
   },
   historyBox: {
     backgroundColor: '#f9fafb',
@@ -3620,7 +5216,7 @@ const styles = {
     maxHeight: 110,
     overflowY: 'auto',
     marginBottom: 10,
-    border: '1px solid #e5e7eb'
+    border: '1px solid #e5e7eb',
   },
   restoreBtn: {
     display: 'inline-flex',
@@ -3633,6 +5229,6 @@ const styles = {
     borderRadius: 6,
     cursor: 'pointer',
     fontSize: 12,
-    fontWeight: 600
-  }
+    fontWeight: 600,
+  },
 };
