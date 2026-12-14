@@ -1,32 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
 import {
-  Plus,
-  Minus,
-  Archive,
-  LayoutGrid,
-  StickyNote,
-  LogOut,
-  Trash2,
-  RotateCcw,
-  Clock,
-  Undo2,
-  Redo2,
-  PenTool,
-  MousePointer,
-  FolderPlus,
-  GripVertical,
-  Settings,
-  WifiOff,
-  Layers,
-  Bold,
-  Italic,
-  Underline,
-  ChevronDown,
-  Sparkles,
-  Image as ImageIcon,
-  Cloud,
-  ZoomIn,
+  Plus, Minus, Archive, LayoutGrid, StickyNote, LogOut, Trash2, RotateCcw,
+  Clock, Undo2, Redo2, PenTool, MousePointer, FolderPlus, GripVertical,
+  Settings, WifiOff, Layers, Bold, Italic, Underline, ChevronDown,
+  Cloud, Smartphone, Monitor, Zap
 } from 'lucide-react';
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -39,77 +17,92 @@ const defaultTableData = () => ({
   cells: {},
   cellColors: {},
   textColor: '#111827',
-  fontSize: 14,
+  fontSize: 14
 });
 
 const initialWorkspace = () => ({
   groups: [],
   tabs: [
-    {
-      id: 'tab-board-1',
-      title: 'Main Board',
-      type: 'board',
-      groupId: null,
-      data: defaultBoardData(),
-    },
-    {
-      id: 'tab-table-1',
-      title: '7×3 Table',
-      type: 'table',
-      groupId: null,
-      data: defaultTableData(),
-    },
+    { id: 'tab-board-1', title: 'Main Board', type: 'board', groupId: null, data: defaultBoardData() },
+    { id: 'tab-table-1', title: '7×3 Table', type: 'table', groupId: null, data: defaultTableData() }
   ],
-  archive: [],
+  archive: []
 });
 
-const clampZoom = (val) =>
-  Math.min(5.0, Math.max(0.25, Number(val.toFixed(3))));
-const clampFontSize = (val) =>
-  Math.min(100, Math.max(4, Number.isFinite(Number(val)) ? Number(val) : 14));
+const clampZoom = (val) => Math.min(5.0, Math.max(0.25, Number(val.toFixed(3))));
+const clampFontSize = (val) => Math.min(100, Math.max(4, Number.isFinite(Number(val)) ? Number(val) : 14));
 
 const PRESET_NOTE_COLORS = [
   { label: 'Yellow', value: '#fef08a' },
   { label: 'Green', value: '#bbf7d0' },
   { label: 'Blue', value: '#bfdbfe' },
-  { label: 'Red', value: '#fecaca' },
+  { label: 'Red', value: '#fecaca' }
 ];
 
-const SHOWCASE_FEATURES = [
+const SHOWCASE_SLIDES = [
   {
-    badge: 'Infinite Canvas & Ink',
-    title: 'Pin Notes, Paste Images & Sketch Freely',
-    description:
-      'Arrange color-coded sticky notes, drop pasted screenshots or reference images anywhere on the board, and draw freehand strokes at up to 500% zoom.',
-    accent: '#ff2e63',
-    icon: StickyNote,
+    id: 'notes',
+    title: 'Draggable Sticky Notes & Freeform Boards',
+    subtitle: 'Drop ideas anywhere, color-code notes, and rearrange your canvas effortlessly.'
   },
   {
-    badge: 'Structured Grids',
-    title: 'Multi-Row & Column Tables With Cell Fills',
-    description:
-      'Build custom tables alongside your boards, color individual cells or headers, and scale text anywhere from tiny 4px labels up to massive 100px headers.',
-    accent: '#e11d9c',
-    icon: LayoutGrid,
+    id: 'zoom',
+    title: 'Fluid Zoom & Flexible Typography',
+    subtitle: 'Zoom smoothly from 25% bird’s-eye overviews to 500% detail and scale text to fit.'
   },
   {
-    badge: 'Resilient Sync',
-    title: 'Offline-First Cache With Cloud Backup',
-    description:
-      'Keep working smoothly on a phone, tablet, or laptop with local caching, undo/redo history, tab groups, and automatic cloud sync when back online.',
-    accent: '#be185d',
-    icon: Cloud,
-  },
+    id: 'offline',
+    title: 'Offline-Ready & Mobile Friendly',
+    subtitle: 'Keep editing without a connection and switch seamlessly between phone and desktop.'
+  }
 ];
+
+const LEFT_NOTE_PHRASE = "if you were a triangle you'd be acute one";
+const RIGHT_NOTE_PHRASE = "Can’t fill a cup turned upside down";
+
+function useSlowTypewriter(phrase) {
+  const [displayed, setDisplayed] = useState(phrase);
+  const [mode, setMode] = useState('hold_typed');
+
+  useEffect(() => {
+    let timeoutId;
+
+    if (mode === 'hold_typed') {
+      timeoutId = setTimeout(() => {
+        setMode('deleting');
+      }, 1700);
+    } else if (mode === 'deleting') {
+      if (displayed.length > 0) {
+        timeoutId = setTimeout(() => {
+          setDisplayed((prev) => prev.slice(0, -1));
+        }, 78);
+      } else {
+        timeoutId = setTimeout(() => {
+          setMode('typing');
+        }, 550);
+      }
+    } else if (mode === 'typing') {
+      if (displayed.length < phrase.length) {
+        timeoutId = setTimeout(() => {
+          setDisplayed(phrase.slice(0, displayed.length + 1));
+        }, 95);
+      } else {
+        setMode('hold_typed');
+      }
+    }
+
+    return () => clearTimeout(timeoutId);
+  }, [displayed, mode, phrase]);
+
+  return displayed;
+}
 
 const noteToHtml = (note) => {
   if (note.htmlContent !== undefined) return note.htmlContent;
   return (note.content || '')
     .split('\n')
     .map((line) =>
-      line
-        ? `<div>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`
-        : '<div><br></div>'
+      line ? `<div>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>` : '<div><br></div>'
     )
     .join('');
 };
@@ -121,7 +114,7 @@ function StickyNoteEditor({
   onFocusNote,
   onInputNote,
   onKeyDownNote,
-  onBlurNote,
+  onBlurNote
 }) {
   const elRef = useRef(null);
   const targetHtml = noteToHtml(note);
@@ -163,7 +156,7 @@ function StickyNoteEditor({
         ...styles.noteRichEditor,
         padding: editorPadding,
         color: note.text_color,
-        fontSize: note.font_size,
+        fontSize: note.font_size
       }}
     />
   );
@@ -177,9 +170,7 @@ const parsePointsList = (stroke) => {
         .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
         .map(([x, y]) => ({ x, y }));
     }
-    return stroke.points.filter(
-      (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)
-    );
+    return stroke.points.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
   }
   if (typeof stroke.pointsStr === 'string' && stroke.pointsStr.trim()) {
     return stroke.pointsStr
@@ -195,10 +186,7 @@ const parsePointsList = (stroke) => {
 const getStrokeBounds = (stroke) => {
   const pts = parsePointsList(stroke);
   if (!pts.length) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  let minX = Infinity,
-    minY = Infinity,
-    maxX = -Infinity,
-    maxY = -Infinity;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pts) {
     if (p.x < minX) minX = p.x;
     if (p.y < minY) minY = p.y;
@@ -212,12 +200,12 @@ const translateStroke = (stroke, dx, dy) => {
   const pts = parsePointsList(stroke);
   const shifted = pts.map((p) => ({
     x: Math.max(0, Math.round(p.x + dx)),
-    y: Math.max(0, Math.round(p.y + dy)),
+    y: Math.max(0, Math.round(p.y + dy))
   }));
   return {
     ...stroke,
     points: shifted.map((p) => `${p.x},${p.y}`),
-    pointsStr: shifted.map((p) => `${p.x},${p.y}`).join(' '),
+    pointsStr: shifted.map((p) => `${p.x},${p.y}`).join(' ')
   };
 };
 
@@ -227,27 +215,35 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [activeFeatureIdx, setActiveFeatureIdx] = useState(0);
+  const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+
+  const leftNoteText = useSlowTypewriter(LEFT_NOTE_PHRASE);
+  const rightNoteText = useSlowTypewriter(RIGHT_NOTE_PHRASE);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setActiveFeatureIdx((prev) => (prev + 1) % SHOWCASE_FEATURES.length);
-    }, 3600);
+      setActiveSlideIdx((prev) => (prev + 1) % SHOWCASE_SLIDES.length);
+    }, 4400);
     return () => clearInterval(timer);
   }, []);
 
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
-  const [isCompactToolbar, setIsCompactToolbar] = useState(
-    () => window.innerWidth <= 900
-  );
+  const [viewportSize, setViewportSize] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight
+  }));
+
   useEffect(() => {
     const onResize = () => {
-      setIsMobile(window.innerWidth <= 768);
-      setIsCompactToolbar(window.innerWidth <= 900);
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  const isMobile = viewportSize.width <= 768;
+  const isCompactToolbar = viewportSize.width <= 900;
+  const isUltraWide = viewportSize.width >= 1500;
+  const isNarrowWindow = viewportSize.width <= 640;
 
   const [ws, setWs] = useState(() => {
     try {
@@ -291,12 +287,8 @@ export default function App() {
   const longPressOrigin = useRef(null);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [pendingSync, setPendingSync] = useState(
-    () => localStorage.getItem('syncnotes_dirty') === 'true'
-  );
-  const [offlinePolicy, setOfflinePolicy] = useState(
-    () => localStorage.getItem('syncnotes_policy') || 'overwrite'
-  );
+  const [pendingSync, setPendingSync] = useState(() => localStorage.getItem('syncnotes_dirty') === 'true');
+  const [offlinePolicy, setOfflinePolicy] = useState(() => localStorage.getItem('syncnotes_policy') || 'overwrite');
   const [lastSavedAt, setLastSavedAt] = useState(() => {
     try {
       return localStorage.getItem('syncnotes_last_saved') || null;
@@ -368,12 +360,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    supabase.auth
-      .getSession()
-      .then(({ data: { session } }) => setSession(session));
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => subscription.unsubscribe();
   }, []);
 
@@ -391,11 +379,7 @@ export default function App() {
     setIsSyncingNow(true);
     const { error } = await supabase
       .from('user_workspaces')
-      .upsert({
-        user_id: userId,
-        data: payloadWs,
-        updated_at: new Date().toISOString(),
-      });
+      .upsert({ user_id: userId, data: payloadWs, updated_at: new Date().toISOString() });
     isSavingRef.current = false;
     setIsSyncingNow(false);
 
@@ -428,10 +412,7 @@ export default function App() {
         .eq('user_id', userId)
         .maybeSingle();
 
-      if (
-        saveSeqRef.current > completedSaveSeqRef.current ||
-        Date.now() - lastLocalEditRef.current < 1500
-      ) {
+      if (saveSeqRef.current > completedSaveSeqRef.current || Date.now() - lastLocalEditRef.current < 1500) {
         return;
       }
 
@@ -460,9 +441,7 @@ export default function App() {
       if (curSession?.user) {
         const dirty = localStorage.getItem('syncnotes_dirty') === 'true';
         const pol = localStorage.getItem('syncnotes_policy') || 'overwrite';
-        const latestLocal =
-          JSON.parse(localStorage.getItem('syncnotes_ws_cache') || 'null') ||
-          wsRef.current;
+        const latestLocal = JSON.parse(localStorage.getItem('syncnotes_ws_cache') || 'null') || wsRef.current;
         syncWithCloud(curSession.user.id, latestLocal, dirty, pol);
       }
     };
@@ -483,12 +462,7 @@ export default function App() {
       .channel('ws-sync')
       .on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_workspaces',
-          filter: `user_id=eq.${session.user.id}`,
-        },
+        { event: '*', schema: 'public', table: 'user_workspaces', filter: `user_id=eq.${session.user.id}` },
         (payload) => {
           const dirty = localStorage.getItem('syncnotes_dirty') === 'true';
           const activeEl = document.activeElement;
@@ -504,17 +478,11 @@ export default function App() {
           }
           if (payload.new?.data?.tabs) {
             setWs(payload.new.data);
-            localStorage.setItem(
-              'syncnotes_ws_cache',
-              JSON.stringify(payload.new.data)
-            );
+            localStorage.setItem('syncnotes_ws_cache', JSON.stringify(payload.new.data));
             if (payload.new.updated_at) {
               setLastSavedAt(payload.new.updated_at);
               try {
-                localStorage.setItem(
-                  'syncnotes_last_saved',
-                  payload.new.updated_at
-                );
+                localStorage.setItem('syncnotes_last_saved', payload.new.updated_at);
               } catch {}
             }
           }
@@ -549,10 +517,7 @@ export default function App() {
 
   const persistWs = (updaterOrNextWs) => {
     setWs((prev) => {
-      const nextWs =
-        typeof updaterOrNextWs === 'function'
-          ? updaterOrNextWs(prev)
-          : updaterOrNextWs;
+      const nextWs = typeof updaterOrNextWs === 'function' ? updaterOrNextWs(prev) : updaterOrNextWs;
       wsRef.current = nextWs;
       scheduleCloudSave(nextWs);
       return nextWs;
@@ -569,18 +534,15 @@ export default function App() {
           const entry = prevHist[tabId] || { past: [], future: [] };
           return {
             ...prevHist,
-            [tabId]: { past: [...entry.past.slice(-29), tab.data], future: [] },
+            [tabId]: { past: [...entry.past.slice(-29), tab.data], future: [] }
           };
         });
       }
 
-      const nextData =
-        typeof updater === 'function' ? updater(tab.data) : updater;
+      const nextData = typeof updater === 'function' ? updater(tab.data) : updater;
       const nextWs = {
         ...prevWs,
-        tabs: prevWs.tabs.map((t) =>
-          t.id === tabId ? { ...t, data: nextData } : t
-        ),
+        tabs: prevWs.tabs.map((t) => (t.id === tabId ? { ...t, data: nextData } : t))
       };
       wsRef.current = nextWs;
       scheduleCloudSave(nextWs);
@@ -599,15 +561,13 @@ export default function App() {
       ...prev,
       [activeTabId]: {
         past: entry.past.slice(0, -1),
-        future: [tab.data, ...entry.future],
-      },
+        future: [tab.data, ...entry.future]
+      }
     }));
 
     persistWs((prevWs) => ({
       ...prevWs,
-      tabs: prevWs.tabs.map((t) =>
-        t.id === activeTabId ? { ...t, data: previous } : t
-      ),
+      tabs: prevWs.tabs.map((t) => (t.id === activeTabId ? { ...t, data: previous } : t))
     }));
   };
 
@@ -622,15 +582,13 @@ export default function App() {
       ...prev,
       [activeTabId]: {
         past: [...entry.past, tab.data],
-        future: entry.future.slice(1),
-      },
+        future: entry.future.slice(1)
+      }
     }));
 
     persistWs((prevWs) => ({
       ...prevWs,
-      tabs: prevWs.tabs.map((t) =>
-        t.id === activeTabId ? { ...t, data: next } : t
-      ),
+      tabs: prevWs.tabs.map((t) => (t.id === activeTabId ? { ...t, data: next } : t))
     }));
   };
 
@@ -647,10 +605,8 @@ export default function App() {
       setZoom(nextZoom);
       requestAnimationFrame(() => {
         if (canvasRef.current) {
-          canvasRef.current.scrollLeft =
-            centerX * ratio - canvasRef.current.clientWidth / 2;
-          canvasRef.current.scrollTop =
-            centerY * ratio - canvasRef.current.clientHeight / 2;
+          canvasRef.current.scrollLeft = centerX * ratio - canvasRef.current.clientWidth / 2;
+          canvasRef.current.scrollTop = centerY * ratio - canvasRef.current.clientHeight / 2;
         }
       });
     } else {
@@ -665,12 +621,7 @@ export default function App() {
     const noteIdsToArchive = new Set(selectedNoteIdsRef.current);
     const strokeIdsToRemove = new Set(selectedStrokeIdsRef.current);
     const imageIdsToRemove = new Set(selectedImageIdsRef.current);
-    if (
-      noteIdsToArchive.size === 0 &&
-      strokeIdsToRemove.size === 0 &&
-      imageIdsToRemove.size === 0
-    )
-      return;
+    if (noteIdsToArchive.size === 0 && strokeIdsToRemove.size === 0 && imageIdsToRemove.size === 0) return;
 
     const notes = tab.data.notes || [];
     const strokes = tab.data.strokes || [];
@@ -685,15 +636,15 @@ export default function App() {
         originTabTitle: tab.title,
         edit_history: [
           ...(n.edit_history || []),
-          { time: new Date().toLocaleString(), change: 'Moved to archive' },
-        ],
+          { time: new Date().toLocaleString(), change: 'Moved to archive' }
+        ]
       }));
 
     setHistoryMap((prev) => {
       const entry = prev[tab.id] || { past: [], future: [] };
       return {
         ...prev,
-        [tab.id]: { past: [...entry.past.slice(-29), tab.data], future: [] },
+        [tab.id]: { past: [...entry.past.slice(-29), tab.data], future: [] }
       };
     });
 
@@ -707,12 +658,12 @@ export default function App() {
                 ...t.data,
                 notes: notes.filter((n) => !noteIdsToArchive.has(n.id)),
                 strokes: strokes.filter((s) => !strokeIdsToRemove.has(s.id)),
-                images: images.filter((img) => !imageIdsToRemove.has(img.id)),
-              },
+                images: images.filter((img) => !imageIdsToRemove.has(img.id))
+              }
             }
           : t
       ),
-      archive: [...archivedNotes, ...prev.archive],
+      archive: [...archivedNotes, ...prev.archive]
     }));
 
     setSelectedNoteIds([]);
@@ -728,8 +679,7 @@ export default function App() {
       if (!curTab || curTab.type !== 'board') return;
 
       const tag = document.activeElement?.tagName;
-      const isStickyEditor =
-        document.activeElement?.dataset?.stickyEditor === 'true';
+      const isStickyEditor = document.activeElement?.dataset?.stickyEditor === 'true';
       if (tag === 'TEXTAREA' || tag === 'INPUT' || isStickyEditor) return;
 
       const items = e.clipboardData?.items;
@@ -750,20 +700,10 @@ export default function App() {
       const z = zoomRef.current;
       const canvasEl = canvasRef.current;
       const baseX = canvasEl
-        ? Math.max(
-            24,
-            Math.round(
-              (canvasEl.scrollLeft + canvasEl.clientWidth / 2) / z - 140
-            )
-          )
+        ? Math.max(24, Math.round((canvasEl.scrollLeft + canvasEl.clientWidth / 2) / z - 140))
         : 60;
       const baseY = canvasEl
-        ? Math.max(
-            24,
-            Math.round(
-              (canvasEl.scrollTop + canvasEl.clientHeight / 2) / z - 110
-            )
-          )
+        ? Math.max(24, Math.round((canvasEl.scrollTop + canvasEl.clientHeight / 2) / z - 110))
         : 60;
 
       imageFiles.forEach((file, idx) => {
@@ -789,12 +729,12 @@ export default function App() {
               pos_x: baseX + idx * 28,
               pos_y: baseY + idx * 28,
               width,
-              height,
+              height
             };
 
             commitTabData(curTab.id, (d) => ({
               ...d,
-              images: [...(d.images || []), newImg],
+              images: [...(d.images || []), newImg]
             }));
             setSelectedImageIds([imgId]);
             setSelectedNoteIds([]);
@@ -815,10 +755,8 @@ export default function App() {
     const onKeyDown = (e) => {
       if (activeTabId === 'archive') return;
       const tag = document.activeElement?.tagName;
-      const isStickyEditor =
-        document.activeElement?.dataset?.stickyEditor === 'true';
-      const isEditingText =
-        tag === 'TEXTAREA' || tag === 'INPUT' || isStickyEditor;
+      const isStickyEditor = document.activeElement?.dataset?.stickyEditor === 'true';
+      const isEditingText = tag === 'TEXTAREA' || tag === 'INPUT' || isStickyEditor;
 
       if (!isEditingText && e.key === 'Backspace') {
         const curTab = wsRef.current.tabs.find((t) => t.id === activeTabId);
@@ -836,17 +774,12 @@ export default function App() {
 
       if (isEditingText) return;
 
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        e.key.toLowerCase() === 'z' &&
-        !e.shiftKey
-      ) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         handleUndo();
       } else if (
         (e.ctrlKey || e.metaKey) &&
-        (e.key.toLowerCase() === 'y' ||
-          (e.shiftKey && e.key.toLowerCase() === 'z'))
+        (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))
       ) {
         e.preventDefault();
         handleRedo();
@@ -889,7 +822,7 @@ export default function App() {
         tabId: dr.tabId,
         offsetX: dx,
         dropTargetId,
-        dropSide,
+        dropSide
       });
     };
 
@@ -934,26 +867,18 @@ export default function App() {
       tabId: tab.id,
       startX: e.clientX,
       startY: e.clientY,
-      active: false,
+      active: false
     };
   };
 
   const keepFocusIfEnabled = (e) => {
     if (!keepKeyboard) return;
     const nextTarget = e.relatedTarget;
-    if (
-      nextTarget &&
-      (nextTarget.tagName === 'INPUT' ||
-        nextTarget.tagName === 'TEXTAREA' ||
-        nextTarget.tagName === 'SELECT')
-    ) {
+    if (nextTarget && (nextTarget.tagName === 'INPUT' || nextTarget.tagName === 'TEXTAREA' || nextTarget.tagName === 'SELECT')) {
       return;
     }
     setTimeout(() => {
-      if (
-        lastFocusedInput.current &&
-        document.body.contains(lastFocusedInput.current)
-      ) {
+      if (lastFocusedInput.current && document.body.contains(lastFocusedInput.current)) {
         lastFocusedInput.current.focus();
       }
     }, 10);
@@ -965,7 +890,7 @@ export default function App() {
       const rect = addBtnRef.current.getBoundingClientRect();
       setAddMenuPos({
         top: Math.min(window.innerHeight - 100, rect.bottom + 6),
-        left: Math.min(window.innerWidth - 185, Math.max(8, rect.left)),
+        left: Math.min(window.innerWidth - 185, Math.max(8, rect.left))
       });
     }
     setShowAddMenu((prev) => !prev);
@@ -979,7 +904,7 @@ export default function App() {
       title: type === 'board' ? `Board ${count}` : `Table ${count}`,
       type,
       groupId: null,
-      data: type === 'board' ? defaultBoardData() : defaultTableData(),
+      data: type === 'board' ? defaultBoardData() : defaultTableData()
     };
     persistWs((prev) => ({ ...prev, tabs: [...prev.tabs, newTab] }));
     setActiveTabId(id);
@@ -994,11 +919,9 @@ export default function App() {
         id: groupId,
         name: 'Group',
         color: colors[prev.groups.length % colors.length],
-        collapsed: false,
+        collapsed: false
       };
-      const nextTabs = prev.tabs.map((t) =>
-        t.id === tabId ? { ...t, groupId } : t
-      );
+      const nextTabs = prev.tabs.map((t) => (t.id === tabId ? { ...t, groupId } : t));
       return { ...prev, groups: [...prev.groups, newGroup], tabs: nextTabs };
     });
     setContextMenu(null);
@@ -1014,19 +937,14 @@ export default function App() {
             originTabTitle: tab.title,
             edit_history: [
               ...(n.edit_history || []),
-              {
-                time: new Date().toLocaleString(),
-                change: `Tab "${tab.title}" deleted`,
-              },
-            ],
+              { time: new Date().toLocaleString(), change: `Tab "${tab.title}" deleted` }
+            ]
           }))
         : [];
 
     persistWs((prev) => {
       const nextTabs = prev.tabs.filter((t) => t.id !== tab.id);
-      const usedGroups = new Set(
-        nextTabs.map((t) => t.groupId).filter(Boolean)
-      );
+      const usedGroups = new Set(nextTabs.map((t) => t.groupId).filter(Boolean));
       const nextGroups = prev.groups.filter((g) => usedGroups.has(g.id));
       if (activeTabId === tab.id) {
         setActiveTabId(nextTabs[0]?.id || 'archive');
@@ -1035,7 +953,7 @@ export default function App() {
         ...prev,
         tabs: nextTabs,
         groups: nextGroups,
-        archive: [...archivedItems, ...prev.archive],
+        archive: [...archivedItems, ...prev.archive]
       };
     });
     setConfirmDeleteTab(null);
@@ -1058,26 +976,16 @@ export default function App() {
       pos_y: 24,
       width: 220,
       height: 220,
-      edit_history: [
-        { time: new Date().toLocaleString(), change: 'Created note' },
-      ],
+      edit_history: [{ time: new Date().toLocaleString(), change: 'Created note' }]
     };
-    commitTabData(activeTab.id, (d) => ({
-      ...d,
-      notes: [...(d.notes || []), newNote],
-    }));
+    commitTabData(activeTab.id, (d) => ({ ...d, notes: [...(d.notes || []), newNote] }));
     setSelectedNoteIds([newNote.id]);
     setSelectedStrokeIds([]);
     setSelectedImageIds([]);
   };
 
   const updateSelectedNotes = (updates, logText, recordHistory = true) => {
-    if (
-      !activeTab ||
-      activeTab.type !== 'board' ||
-      selectedNoteIds.length === 0
-    )
-      return;
+    if (!activeTab || activeTab.type !== 'board' || selectedNoteIds.length === 0) return;
     const targetSet = new Set(selectedNoteIds);
     commitTabData(
       activeTab.id,
@@ -1086,13 +994,10 @@ export default function App() {
         notes: (d.notes || []).map((n) => {
           if (!targetSet.has(n.id)) return n;
           const hist = logText
-            ? [
-                ...(n.edit_history || []),
-                { time: new Date().toLocaleString(), change: logText },
-              ]
+            ? [...(n.edit_history || []), { time: new Date().toLocaleString(), change: logText }]
             : n.edit_history;
           return { ...n, ...updates, edit_history: hist };
-        }),
+        })
       }),
       recordHistory
     );
@@ -1107,13 +1012,10 @@ export default function App() {
         notes: (d.notes || []).map((n) => {
           if (n.id !== noteId) return n;
           const hist = logText
-            ? [
-                ...(n.edit_history || []),
-                { time: new Date().toLocaleString(), change: logText },
-              ]
+            ? [...(n.edit_history || []), { time: new Date().toLocaleString(), change: logText }]
             : n.edit_history;
           return { ...n, ...updates, edit_history: hist };
-        }),
+        })
       }),
       recordHistory
     );
@@ -1134,15 +1036,11 @@ export default function App() {
               ...t,
               data: {
                 ...t.data,
-                notes: t.data.notes.map((n) =>
-                  n.id === noteId
-                    ? { ...n, htmlContent: html, content: plain }
-                    : n
-                ),
-              },
+                notes: t.data.notes.map((n) => (n.id === noteId ? { ...n, htmlContent: html, content: plain } : n))
+              }
             }
           : t
-      ),
+      )
     }));
   };
 
@@ -1184,9 +1082,7 @@ export default function App() {
         let node = sel.anchorNode;
         while (node && node !== editor) {
           if (node.nodeName === 'LI') {
-            const liText = (node.textContent || '')
-              .replace(/\u200B/g, '')
-              .trim();
+            const liText = (node.textContent || '').replace(/\u200B/g, '').trim();
             if (!liText) {
               e.preventDefault();
               document.execCommand('outdent', false, null);
@@ -1214,25 +1110,16 @@ export default function App() {
               ...t,
               data: {
                 ...t.data,
-                notes: t.data.notes.map((n) =>
-                  n.id === note.id
-                    ? { ...n, htmlContent: html, content: plain }
-                    : n
-                ),
-              },
+                notes: t.data.notes.map((n) => (n.id === note.id ? { ...n, htmlContent: html, content: plain } : n))
+              }
             }
           : t
-      ),
+      )
     }));
   };
 
   const moveSelectedNotesLayer = (direction) => {
-    if (
-      !activeTab ||
-      activeTab.type !== 'board' ||
-      selectedNoteIds.length === 0
-    )
-      return;
+    if (!activeTab || activeTab.type !== 'board' || selectedNoteIds.length === 0) return;
     const notes = [...(activeTab.data.notes || [])];
     const targetSet = new Set(selectedNoteIds);
     const moving = notes.filter((n) => targetSet.has(n.id));
@@ -1274,9 +1161,7 @@ export default function App() {
       ws.tabs.find((t) => t.type === 'board');
 
     if (!targetTab) {
-      alert(
-        'Create a whiteboard tab first so this note has a board to return to.'
-      );
+      alert('Create a whiteboard tab first so this note has a board to return to.');
       return;
     }
 
@@ -1285,24 +1170,16 @@ export default function App() {
       ended_at: null,
       edit_history: [
         ...(note.edit_history || []),
-        {
-          time: new Date().toLocaleString(),
-          change: `Restored to "${targetTab.title}"`,
-        },
-      ],
+        { time: new Date().toLocaleString(), change: `Restored to "${targetTab.title}"` }
+      ]
     };
 
     persistWs((prev) => ({
       ...prev,
       tabs: prev.tabs.map((t) =>
-        t.id === targetTab.id
-          ? {
-              ...t,
-              data: { ...t.data, notes: [restored, ...(t.data.notes || [])] },
-            }
-          : t
+        t.id === targetTab.id ? { ...t, data: { ...t.data, notes: [restored, ...(t.data.notes || [])] } } : t
       ),
-      archive: prev.archive.filter((a) => a.id !== note.id),
+      archive: prev.archive.filter((a) => a.id !== note.id)
     }));
   };
 
@@ -1334,26 +1211,17 @@ export default function App() {
     clearTimeout(longPressTimer.current);
 
     longPressTimer.current = setTimeout(() => {
-      if (pinchState.current || dragState.current || resizeState.current)
-        return;
+      if (pinchState.current || dragState.current || resizeState.current) return;
       setSelectedNoteIds([note.id]);
       setSelectedStrokeIds([]);
       setSelectedImageIds([]);
       if (navigator.vibrate) {
-        try {
-          navigator.vibrate(30);
-        } catch {}
+        try { navigator.vibrate(30); } catch {}
       }
       const popupW = 190;
       const popupH = 210;
-      const safeX = Math.min(
-        window.innerWidth - popupW - 12,
-        Math.max(12, t.clientX - popupW / 2)
-      );
-      const safeY = Math.min(
-        window.innerHeight - popupH - 12,
-        Math.max(60, t.clientY - 20)
-      );
+      const safeX = Math.min(window.innerWidth - popupW - 12, Math.max(12, t.clientX - popupW / 2));
+      const safeY = Math.min(window.innerHeight - popupH - 12, Math.max(60, t.clientY - 20));
       setNoteActionPopup({ noteId: note.id, x: safeX, y: safeY });
       longPressTimer.current = null;
     }, 2000);
@@ -1375,10 +1243,7 @@ export default function App() {
       return;
     }
     const t = e.touches[0];
-    const dist = Math.hypot(
-      t.clientX - longPressOrigin.current.x,
-      t.clientY - longPressOrigin.current.y
-    );
+    const dist = Math.hypot(t.clientX - longPressOrigin.current.x, t.clientY - longPressOrigin.current.y);
     if (dist > 10) {
       clearLongPress();
     }
@@ -1392,17 +1257,12 @@ export default function App() {
     if (!activeTab || activeTab.type !== 'table') return;
     commitTabData(activeTab.id, (d) => ({
       ...d,
-      rowHeaders: [...d.rowHeaders, `Row ${d.rowHeaders.length + 1}`],
+      rowHeaders: [...d.rowHeaders, `Row ${d.rowHeaders.length + 1}`]
     }));
   };
 
   const removeTableRow = () => {
-    if (
-      !activeTab ||
-      activeTab.type !== 'table' ||
-      activeTab.data.rowHeaders.length <= 1
-    )
-      return;
+    if (!activeTab || activeTab.type !== 'table' || activeTab.data.rowHeaders.length <= 1) return;
     commitTabData(activeTab.id, (d) => {
       const lastRowIdx = d.rowHeaders.length - 1;
       const nextCells = { ...d.cells };
@@ -1417,7 +1277,7 @@ export default function App() {
         ...d,
         rowHeaders: d.rowHeaders.slice(0, -1),
         cells: nextCells,
-        cellColors: nextCellColors,
+        cellColors: nextCellColors
       };
     });
   };
@@ -1426,17 +1286,12 @@ export default function App() {
     if (!activeTab || activeTab.type !== 'table') return;
     commitTabData(activeTab.id, (d) => ({
       ...d,
-      colHeaders: [...d.colHeaders, `Column ${d.colHeaders.length + 1}`],
+      colHeaders: [...d.colHeaders, `Column ${d.colHeaders.length + 1}`]
     }));
   };
 
   const removeTableCol = () => {
-    if (
-      !activeTab ||
-      activeTab.type !== 'table' ||
-      activeTab.data.colHeaders.length <= 1
-    )
-      return;
+    if (!activeTab || activeTab.type !== 'table' || activeTab.data.colHeaders.length <= 1) return;
     commitTabData(activeTab.id, (d) => {
       const lastColIdx = d.colHeaders.length - 1;
       const nextCells = { ...d.cells };
@@ -1451,7 +1306,7 @@ export default function App() {
         ...d,
         colHeaders: d.colHeaders.slice(0, -1),
         cells: nextCells,
-        cellColors: nextCellColors,
+        cellColors: nextCellColors
       };
     });
   };
@@ -1493,7 +1348,7 @@ export default function App() {
       origW: note.width,
       origH: note.height,
       curW: note.width,
-      curH: note.height,
+      curH: note.height
     };
   };
 
@@ -1535,7 +1390,7 @@ export default function App() {
       startClientX: e.clientX,
       startClientY: e.clientY,
       dx: 0,
-      dy: 0,
+      dy: 0
     };
   };
 
@@ -1552,12 +1407,8 @@ export default function App() {
       const z = zoomRef.current;
       const dx = (e.clientX - rs.startClientX) / z;
       const dy = (e.clientY - rs.startClientY) / z;
-      const nextW = rs.edge.includes('right')
-        ? Math.max(140, Math.round(rs.origW + dx))
-        : rs.origW;
-      const nextH = rs.edge.includes('bottom')
-        ? Math.max(140, Math.round(rs.origH + dy))
-        : rs.origH;
+      const nextW = rs.edge.includes('right') ? Math.max(140, Math.round(rs.origW + dx)) : rs.origW;
+      const nextH = rs.edge.includes('bottom') ? Math.max(140, Math.round(rs.origH + dy)) : rs.origH;
       rs.curW = nextW;
       rs.curH = nextH;
 
@@ -1603,15 +1454,12 @@ export default function App() {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {}
       resizeState.current = null;
-      if (
-        !pinchState.current &&
-        (rs.curW !== rs.origW || rs.curH !== rs.origH)
-      ) {
+      if (!pinchState.current && (rs.curW !== rs.origW || rs.curH !== rs.origH)) {
         commitTabData(rs.tabId, (data) => ({
           ...data,
           notes: (data.notes || []).map((n) =>
             n.id === rs.id ? { ...n, width: rs.curW, height: rs.curH } : n
-          ),
+          )
         }));
       }
       return;
@@ -1639,9 +1487,9 @@ export default function App() {
           return {
             ...n,
             pos_x: Math.max(0, orig.x + d.dx),
-            pos_y: Math.max(0, orig.y + d.dy),
+            pos_y: Math.max(0, orig.y + d.dy)
           };
-        }),
+        })
       }));
     }
   };
@@ -1669,7 +1517,7 @@ export default function App() {
       origX: img.pos_x,
       origY: img.pos_y,
       dx: 0,
-      dy: 0,
+      dy: 0
     };
   };
 
@@ -1697,7 +1545,7 @@ export default function App() {
       origW: img.width,
       origH: img.height,
       curW: img.width,
-      curH: img.height,
+      curH: img.height
     };
   };
 
@@ -1752,17 +1600,12 @@ export default function App() {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {}
       imageResizeState.current = null;
-      if (
-        !pinchState.current &&
-        (irs.curW !== irs.origW || irs.curH !== irs.origH)
-      ) {
+      if (!pinchState.current && (irs.curW !== irs.origW || irs.curH !== irs.origH)) {
         commitTabData(irs.tabId, (data) => ({
           ...data,
           images: (data.images || []).map((item) =>
-            item.id === irs.id
-              ? { ...item, width: irs.curW, height: irs.curH }
-              : item
-          ),
+            item.id === irs.id ? { ...item, width: irs.curW, height: irs.curH } : item
+          )
         }));
       }
       return;
@@ -1780,20 +1623,15 @@ export default function App() {
         ...data,
         images: (data.images || []).map((item) =>
           item.id === ids.id
-            ? {
-                ...item,
-                pos_x: Math.max(0, ids.origX + ids.dx),
-                pos_y: Math.max(0, ids.origY + ids.dy),
-              }
+            ? { ...item, pos_x: Math.max(0, ids.origX + ids.dx), pos_y: Math.max(0, ids.origY + ids.dy) }
             : item
-        ),
+        )
       }));
     }
   };
 
   const handleStrokePointerDown = (e, stroke) => {
-    if (toolMode !== 'select' || !activeTab || activeTab.type !== 'board')
-      return;
+    if (toolMode !== 'select' || !activeTab || activeTab.type !== 'board') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     try {
@@ -1806,12 +1644,8 @@ export default function App() {
 
     const z = zoomRef.current;
     const rect = canvasRef.current?.getBoundingClientRect();
-    const startWorldX = rect
-      ? (e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0)) / z
-      : 0;
-    const startWorldY = rect
-      ? (e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)) / z
-      : 0;
+    const startWorldX = rect ? (e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0)) / z : 0;
+    const startWorldY = rect ? (e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)) / z : 0;
 
     strokeDragState.current = {
       strokeId: stroke.id,
@@ -1820,7 +1654,7 @@ export default function App() {
       startWorldX,
       startWorldY,
       lastDx: 0,
-      lastDy: 0,
+      lastDy: 0
     };
   };
 
@@ -1837,7 +1671,7 @@ export default function App() {
         startX: e.clientX,
         startY: e.clientY,
         startScrollLeft: canvasRef.current ? canvasRef.current.scrollLeft : 0,
-        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0,
+        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0
       };
       return;
     }
@@ -1852,12 +1686,8 @@ export default function App() {
 
       const rect = e.currentTarget.getBoundingClientRect();
       const z = zoomRef.current;
-      const x = Math.round(
-        (e.clientX - rect.left + e.currentTarget.scrollLeft) / z
-      );
-      const y = Math.round(
-        (e.clientY - rect.top + e.currentTarget.scrollTop) / z
-      );
+      const x = Math.round((e.clientX - rect.left + e.currentTarget.scrollLeft) / z);
+      const y = Math.round((e.clientY - rect.top + e.currentTarget.scrollTop) / z);
 
       activeStrokeRef.current = {
         tabId: activeTab.id,
@@ -1865,7 +1695,7 @@ export default function App() {
         id: 'str-' + uid(),
         color: penColor,
         width: penWidth,
-        points: [`${x},${y}`],
+        points: [`${x},${y}`]
       };
 
       if (livePolylineRef.current) {
@@ -1896,7 +1726,7 @@ export default function App() {
         startY,
         curX: startX,
         curY: startY,
-        active: false,
+        active: false
       };
       setMarqueeBox(null);
     }
@@ -1908,10 +1738,8 @@ export default function App() {
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
       const z = zoomRef.current;
-      const curWorldX =
-        (e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0)) / z;
-      const curWorldY =
-        (e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)) / z;
+      const curWorldX = (e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0)) / z;
+      const curWorldY = (e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)) / z;
       const stepDx = Math.round(curWorldX - sd.startWorldX - sd.lastDx);
       const stepDy = Math.round(curWorldY - sd.startWorldY - sd.lastDy);
       if (stepDx !== 0 || stepDy !== 0) {
@@ -1927,14 +1755,12 @@ export default function App() {
                     data: {
                       ...t.data,
                       strokes: (t.data.strokes || []).map((st) =>
-                        st.id === sd.strokeId
-                          ? translateStroke(st, stepDx, stepDy)
-                          : st
-                      ),
-                    },
+                        st.id === sd.strokeId ? translateStroke(st, stepDx, stepDy) : st
+                      )
+                    }
                   }
                 : t
-            ),
+            )
           };
           wsRef.current = next;
           return next;
@@ -1967,21 +1793,14 @@ export default function App() {
           .filter((n) => {
             const nx2 = n.pos_x + n.width;
             const ny2 = n.pos_y + n.height;
-            return (
-              n.pos_x < x + width && nx2 > x && n.pos_y < y + height && ny2 > y
-            );
+            return n.pos_x < x + width && nx2 > x && n.pos_y < y + height && ny2 > y;
           })
           .map((n) => n.id);
 
         const matchedStrokes = strokes
           .filter((s) => {
             const b = getStrokeBounds(s);
-            return (
-              b.minX < x + width &&
-              b.maxX > x &&
-              b.minY < y + height &&
-              b.maxY > y
-            );
+            return b.minX < x + width && b.maxX > x && b.minY < y + height && b.maxY > y;
           })
           .map((s) => s.id);
 
@@ -1989,12 +1808,7 @@ export default function App() {
           .filter((img) => {
             const ix2 = img.pos_x + img.width;
             const iy2 = img.pos_y + img.height;
-            return (
-              img.pos_x < x + width &&
-              ix2 > x &&
-              img.pos_y < y + height &&
-              iy2 > y
-            );
+            return img.pos_x < x + width && ix2 > x && img.pos_y < y + height && iy2 > y;
           })
           .map((img) => img.id);
 
@@ -2021,12 +1835,8 @@ export default function App() {
 
     const rect = e.currentTarget.getBoundingClientRect();
     const z = zoomRef.current;
-    const x = Math.round(
-      (e.clientX - rect.left + e.currentTarget.scrollLeft) / z
-    );
-    const y = Math.round(
-      (e.clientY - rect.top + e.currentTarget.scrollTop) / z
-    );
+    const x = Math.round((e.clientX - rect.left + e.currentTarget.scrollLeft) / z);
+    const y = Math.round((e.clientY - rect.top + e.currentTarget.scrollTop) / z);
 
     s.points.push(`${x},${y}`);
     if (livePolylineRef.current) {
@@ -2073,19 +1883,18 @@ export default function App() {
     } catch {}
 
     activeStrokeRef.current = null;
-    if (livePolylineRef.current)
-      livePolylineRef.current.setAttribute('points', '');
+    if (livePolylineRef.current) livePolylineRef.current.setAttribute('points', '');
 
     if (s.points.length > 1) {
       const savedStroke = {
         id: s.id,
         color: s.color,
         width: s.width,
-        pointsStr: s.points.join(' '),
+        pointsStr: s.points.join(' ')
       };
       commitTabData(s.tabId, (d) => ({
         ...d,
-        strokes: [...(d.strokes || []), savedStroke],
+        strokes: [...(d.strokes || []), savedStroke]
       }));
     }
   };
@@ -2103,8 +1912,7 @@ export default function App() {
         cancelAnimationFrame(dragRaf.current);
         dragRaf.current = null;
       }
-      if (livePolylineRef.current)
-        livePolylineRef.current.setAttribute('points', '');
+      if (livePolylineRef.current) livePolylineRef.current.setAttribute('points', '');
 
       const t0 = e.touches[0];
       const t1 = e.touches[1];
@@ -2118,7 +1926,7 @@ export default function App() {
         startMidX: midX,
         startMidY: midY,
         startScrollLeft: canvasRef.current ? canvasRef.current.scrollLeft : 0,
-        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0,
+        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0
       };
     } else if (
       e.touches.length === 1 &&
@@ -2128,18 +1936,14 @@ export default function App() {
       !imageDragState.current &&
       !imageResizeState.current
     ) {
-      if (
-        e.target.closest('[data-sticky-note="true"]') ||
-        e.target.closest('[data-board-image="true"]')
-      )
-        return;
+      if (e.target.closest('[data-sticky-note="true"]') || e.target.closest('[data-board-image="true"]')) return;
 
       const t = e.touches[0];
       panState.current = {
         startX: t.clientX,
         startY: t.clientY,
         startScrollLeft: canvasRef.current ? canvasRef.current.scrollLeft : 0,
-        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0,
+        startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0
       };
     }
   };
@@ -2160,15 +1964,12 @@ export default function App() {
         const t0 = e.touches[0];
         const t1 = e.touches[1];
         pinchState.current = {
-          startDist: Math.max(
-            Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY),
-            1
-          ),
+          startDist: Math.max(Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY), 1),
           startZoom: zoomRef.current,
           startMidX: (t0.clientX + t1.clientX) / 2,
           startMidY: (t0.clientY + t1.clientY) / 2,
           startScrollLeft: canvasRef.current ? canvasRef.current.scrollLeft : 0,
-          startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0,
+          startScrollTop: canvasRef.current ? canvasRef.current.scrollTop : 0
         };
       }
       const t0 = e.touches[0];
@@ -2184,12 +1985,10 @@ export default function App() {
         const midX = (t0.clientX + t1.clientX) / 2;
         const midY = (t0.clientY + t1.clientY) / 2;
         const focalX =
-          (pinchState.current.startScrollLeft +
-            (pinchState.current.startMidX - rect.left)) /
+          (pinchState.current.startScrollLeft + (pinchState.current.startMidX - rect.left)) /
           pinchState.current.startZoom;
         const focalY =
-          (pinchState.current.startScrollTop +
-            (pinchState.current.startMidY - rect.top)) /
+          (pinchState.current.startScrollTop + (pinchState.current.startMidY - rect.top)) /
           pinchState.current.startZoom;
 
         canvasRef.current.scrollLeft = focalX * nextZoom - (midX - rect.left);
@@ -2205,11 +2004,7 @@ export default function App() {
       !imageResizeState.current &&
       !pinchState.current
     ) {
-      if (
-        e.target.closest('[data-sticky-note="true"]') ||
-        e.target.closest('[data-board-image="true"]')
-      )
-        return;
+      if (e.target.closest('[data-sticky-note="true"]') || e.target.closest('[data-board-image="true"]')) return;
       const t = e.touches[0];
       const dx = t.clientX - panState.current.startX;
       const dy = t.clientY - panState.current.startY;
@@ -2243,228 +2038,278 @@ export default function App() {
   };
 
   if (!session) {
-    const activeFeature = SHOWCASE_FEATURES[activeFeatureIdx];
-    const FeatureIcon = activeFeature.icon;
+    const currentSlide = SHOWCASE_SLIDES[activeSlideIdx];
+    const windowScale = isUltraWide ? 1.04 : isNarrowWindow ? 0.97 : 1;
 
     return (
-      <div style={styles.crimsonAuthPage}>
+      <div style={styles.pureWhiteAuthPage}>
         <style>{`
-          @keyframes syncnotesFloat {
-            0%, 100% { transform: translateY(0px) scale(1); }
-            50% { transform: translateY(-6px) scale(1.015); }
+          @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap');
+
+          @keyframes snNoteGlideA {
+            0%, 100% { transform: translate(0px, 0px) rotate(-2deg); }
+            50% { transform: translate(24px, -10px) rotate(1.5deg); }
           }
-          @keyframes syncnotesPulseBar {
+          @keyframes snNoteGlideB {
+            0%, 100% { transform: translate(0px, 0px) rotate(2deg); }
+            50% { transform: translate(-20px, 12px) rotate(-1.5deg); }
+          }
+          @keyframes snCursorMove {
+            0%, 100% { transform: translate(12px, 14px); }
+            50% { transform: translate(36px, 4px); }
+          }
+          @keyframes snFontPulse {
+            0%, 100% { font-size: 13px; letter-spacing: 0.01em; }
+            50% { font-size: 27px; letter-spacing: 0.03em; }
+          }
+          @keyframes snZoomBox {
+            0%, 100% { transform: scale(0.92); }
+            50% { transform: scale(1.08); }
+          }
+          @keyframes snSyncDot {
+            0%, 100% { transform: translateX(0px); opacity: 0.5; }
+            50% { transform: translateX(36px); opacity: 1; }
+          }
+          @keyframes snSlideProgress {
             0% { width: 0%; }
             100% { width: 100%; }
           }
-          .syncnotes-float-card {
-            animation: syncnotesFloat 4.2s ease-in-out infinite;
+          @keyframes snBlinkCaret {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
           }
-          .syncnotes-progress-fill {
-            animation: syncnotesPulseBar 3.6s linear infinite;
-          }
+
+          .sn-note-a { animation: snNoteGlideA 3.6s ease-in-out infinite; }
+          .sn-note-b { animation: snNoteGlideB 3.6s ease-in-out infinite; }
+          .sn-cursor { animation: snCursorMove 3.6s ease-in-out infinite; }
+          .sn-font-anim { animation: snFontPulse 3.2s ease-in-out infinite; }
+          .sn-zoom-anim { animation: snZoomBox 3.2s ease-in-out infinite; }
+          .sn-sync-dot { animation: snSyncDot 2.2s ease-in-out infinite; }
+          .sn-slide-bar { animation: snSlideProgress 4.4s linear infinite; }
+          .sn-caret { animation: snBlinkCaret 0.9s steps(1) infinite; }
         `}</style>
 
-        <div style={styles.crimsonAuthContainer}>
-          <div style={styles.topInfoCard}>
-            <div style={styles.infoBadgeRow}>
-              <span style={styles.infoPill}>
-                <Sparkles size={13} /> Workspace & Sync Studio
-              </span>
-              <span style={styles.infoRangePill}>
-                Font Size 4px – 100px · Paste Images
-              </span>
+        <div
+          style={{
+            ...styles.pureWhiteShell,
+            maxWidth: isUltraWide ? 1480 : 1180,
+            transform: `scale(${windowScale})`,
+            transformOrigin: 'top center',
+            transition: 'transform 0.2s ease, max-width 0.2s ease'
+          }}
+        >
+          {/* Top Hero Header (~1/3 viewport height) with Graph Paper + Sticky Notes on Left & Right */}
+          <header
+            style={{
+              ...styles.heroSection,
+              minHeight: isMobile ? 'auto' : '31vh',
+              flexDirection: isMobile ? 'column' : 'row'
+            }}
+          >
+            {/* Left Graph Paper Card + Sticky Note */}
+            <div style={styles.graphPaperCardLeft}>
+              <div style={styles.stickyNoteOnGraphLeft}>
+                <div style={styles.graphPinDot} />
+                <p style={styles.graphTypewriterText}>
+                  {leftNoteText}
+                  <span className="sn-caret">|</span>
+                </p>
+              </div>
             </div>
-            <div style={styles.infoCardTitleRow}>
-              <h1 style={styles.brandWordmark}>SyncNotes</h1>
-              <p style={styles.topInfoText}>
-                Sign in to open your whiteboards, paste images directly onto the
-                canvas, organize tables, and keep edits synced across sessions.
-              </p>
+
+            {/* Center Lightning-Styled SyncNotes Title */}
+            <div style={styles.centerTitleBox}>
+              <div style={styles.lightningTitleRow}>
+                <Zap size={28} color="#e11d48" style={{ flexShrink: 0 }} />
+                <h1 style={styles.lightningWordmark}>SyncNotes</h1>
+                <Zap size={28} color="#db2777" style={{ flexShrink: 0 }} />
+              </div>
             </div>
-          </div>
 
-          <div style={styles.authSplitGrid}>
-            <div style={styles.crimsonLoginCard}>
-              <h2 style={styles.loginCardHeading}>
-                {isSignUp ? 'Create Your Account' : 'Welcome Back'}
-              </h2>
-              <p style={styles.loginCardSub}>
-                {isSignUp
-                  ? 'Start a new account to save boards, tables, and pasted images.'
-                  : 'Log in to continue working on your boards and tables.'}
-              </p>
+            {/* Right Graph Paper Card + Sticky Note */}
+            <div style={styles.graphPaperCardRight}>
+              <div style={styles.stickyNoteOnGraphRight}>
+                <div style={styles.graphPinDot} />
+                <p style={styles.graphTypewriterText}>
+                  {rightNoteText}
+                  <span className="sn-caret">|</span>
+                </p>
+              </div>
+            </div>
+          </header>
 
-              <form
-                onSubmit={handleAuth}
-                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-              >
-                <input
-                  type="email"
-                  placeholder="Email address"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  style={styles.crimsonInput}
-                />
-                <input
-                  type="password"
-                  placeholder="Password (min 6 characters)"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  style={styles.crimsonInput}
-                />
-                {authError && (
-                  <div
-                    style={{ color: '#ffe4e6', fontSize: 13, fontWeight: 600 }}
-                  >
-                    {authError}
+          {/* Main Split Area: Left Showcase (~2/3 width) + Right Login (~1/3 width) */}
+          <main style={styles.authSplitRow}>
+            <section style={styles.leftShowcaseArea}>
+              <div style={styles.showcaseBox}>
+                <div style={styles.showcaseTopBar}>
+                  <span style={styles.showcaseLabel}>What SyncNotes Does</span>
+                  <div style={styles.showcaseDots}>
+                    {SHOWCASE_SLIDES.map((s, idx) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setActiveSlideIdx(idx)}
+                        aria-label={s.title}
+                        style={{
+                          ...styles.showcaseDotBtn,
+                          width: idx === activeSlideIdx ? 24 : 9,
+                          backgroundColor: idx === activeSlideIdx ? '#e11d48' : '#f9a8d4'
+                        }}
+                      />
+                    ))}
                   </div>
-                )}
-                <button type="submit" style={styles.magentaSubmitBtn}>
-                  {isSignUp ? 'Sign Up for SyncNotes' : 'Log In to SyncNotes'}
-                </button>
-              </form>
+                </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  supabase.auth.signInWithOAuth({
-                    provider: 'google',
-                    options: { redirectTo: window.location.origin },
-                  })
-                }
-                style={styles.roseGoogleBtn}
-              >
-                Continue with Google
-              </button>
+                <div style={styles.showcaseVisualBox}>
+                  {currentSlide.id === 'notes' && (
+                    <div style={styles.demoBoardCanvas}>
+                      <div className="sn-note-a" style={styles.demoNoteYellow}>
+                        <div style={styles.demoNoteHeader}>Project Ideas</div>
+                        <div style={styles.demoNoteBody}>• Drag notes freely{'\n'}• Color-code boards</div>
+                        <div className="sn-cursor" style={styles.demoCursorTag}>↖</div>
+                      </div>
+                      <div className="sn-note-b" style={styles.demoNotePink}>
+                        <div style={styles.demoNoteHeader}>Quick Sketch</div>
+                        <div style={styles.demoNoteBody}>Pin images, ink & notes side by side</div>
+                      </div>
+                    </div>
+                  )}
 
-              <p
-                style={{
-                  fontSize: 13,
-                  marginTop: 16,
-                  textAlign: 'center',
-                  color: '#ffe4f1',
-                }}
-              >
-                {isSignUp
-                  ? 'Already have an account?'
-                  : "Don't have an account?"}{' '}
-                <span
-                  onClick={() => setIsSignUp(!isSignUp)}
-                  style={{
-                    color: '#fff',
-                    cursor: 'pointer',
-                    fontWeight: 800,
-                    textDecoration: 'underline',
-                  }}
-                >
-                  {isSignUp ? 'Log In' : 'Sign Up'}
-                </span>
-              </p>
-            </div>
+                  {currentSlide.id === 'zoom' && (
+                    <div style={styles.demoZoomStage}>
+                      <div className="sn-zoom-anim" style={styles.demoZoomCard}>
+                        <div style={styles.demoZoomBadge}>Zoom 25% ↔ 500%</div>
+                        <div className="sn-font-anim" style={styles.demoFontSample}>
+                          Aa Bb Cc
+                        </div>
+                        <div style={styles.demoZoomCaption}>
+                          Smooth pinch-to-zoom & adjustable note/table font sizes
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-            <div style={styles.showcasePanel}>
-              <div style={styles.showcaseHeader}>
-                <span style={styles.showcaseTag}>What SyncNotes Does</span>
-                <div style={styles.featureDots}>
-                  {SHOWCASE_FEATURES.map((feat, idx) => (
-                    <button
-                      key={feat.badge}
-                      type="button"
-                      onClick={() => setActiveFeatureIdx(idx)}
-                      aria-label={feat.badge}
-                      style={{
-                        ...styles.featureDotBtn,
-                        backgroundColor:
-                          idx === activeFeatureIdx
-                            ? '#ff2a85'
-                            : 'rgba(255,255,255,0.25)',
-                        width: idx === activeFeatureIdx ? 22 : 9,
-                      }}
-                    />
-                  ))}
+                  {currentSlide.id === 'offline' && (
+                    <div style={styles.demoDeviceStage}>
+                      <div style={styles.demoDeviceBox}>
+                        <Monitor size={24} color="#be185d" />
+                        <span style={styles.demoDeviceLabel}>Desktop</span>
+                      </div>
+                      <div style={styles.demoSyncBridge}>
+                        <Cloud size={22} color="#e11d48" />
+                        <div style={styles.demoSyncTrack}>
+                          <div className="sn-sync-dot" style={styles.demoSyncPulse} />
+                        </div>
+                        <span style={styles.demoOfflineTag}>Offline Ready</span>
+                      </div>
+                      <div style={styles.demoDeviceBox}>
+                        <Smartphone size={22} color="#be185d" />
+                        <span style={styles.demoDeviceLabel}>Mobile</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div style={styles.slideTextBlock}>
+                  <h3 style={styles.slideTitle}>{currentSlide.title}</h3>
+                  <p style={styles.slideDesc}>{currentSlide.subtitle}</p>
+                </div>
+
+                <div style={styles.slideTrack}>
+                  <div key={activeSlideIdx} className="sn-slide-bar" style={styles.slideBarFill} />
                 </div>
               </div>
 
-              <div
-                className="syncnotes-float-card"
-                style={styles.animatedFeatureStage}
-              >
-                <div style={styles.animatedIconBadge}>
-                  <FeatureIcon size={24} color="#fff" />
-                </div>
-                <div style={styles.featureStageBadge}>
-                  {activeFeature.badge}
-                </div>
-                <h3 style={styles.featureStageTitle}>{activeFeature.title}</h3>
-                <p style={styles.featureStageDesc}>
-                  {activeFeature.description}
+              <div style={styles.aboutBox}>
+                <h3 style={styles.aboutTitle}>About SyncNotes</h3>
+                <p style={styles.aboutText}>
+                  SyncNotes is a unified visual workspace that helps you keep track of your ideas with virtual sticky notes on a virtual whiteboard. Capture ideas on customizable notes, sketch freehand diagrams, track data in specialized grids, and keep everything backed up with full edit history and offline settings.
                 </p>
-                <div style={styles.progressTrack}>
-                  <div
-                    key={activeFeatureIdx}
-                    className="syncnotes-progress-fill"
-                    style={styles.progressFill}
+              </div>
+            </section>
+
+            {/* Right Login Column (~1/3 width on desktop) */}
+            <aside style={styles.rightLoginArea}>
+              <div style={styles.loginBox}>
+                <h2 style={styles.loginTitle}>
+                  {isSignUp ? 'Create Account' : 'Sign In'}
+                </h2>
+                <p style={styles.loginSub}>
+                  {isSignUp
+                    ? 'Start syncing your boards and tables across devices.'
+                    : 'Access your saved boards, tables, and archive.'}
+                </p>
+
+                <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <input
+                    type="email"
+                    placeholder="Email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    style={styles.cleanInput}
                   />
-                </div>
-              </div>
+                  <input
+                    type="password"
+                    placeholder="Password (min 6 chars)"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    style={styles.cleanInput}
+                  />
+                  {authError && <div style={{ color: '#e11d48', fontSize: 13, fontWeight: 600 }}>{authError}</div>}
+                  <button type="submit" style={styles.pinkSubmitBtn}>
+                    {isSignUp ? 'Sign Up' : 'Log In'}
+                  </button>
+                </form>
 
-              <div style={styles.descriptionCard}>
-                <div style={styles.descriptionTitle}>About SyncNotes</div>
-                <p style={styles.descriptionBody}>
-                  SyncNotes combines freeform whiteboards, movable and resizable
-                  pasted images, ink strokes, and editable data tables in one
-                  workspace. You can adjust note and table typography from 4px
-                  up to 100px, group tabs, archive items with edit logs, and
-                  work seamlessly on desktop or touchscreens.
+                <button
+                  type="button"
+                  onClick={() =>
+                    supabase.auth.signInWithOAuth({
+                      provider: 'google',
+                      options: { redirectTo: window.location.origin }
+                    })
+                  }
+                  style={styles.pinkGoogleBtn}
+                >
+                  Continue with Google
+                </button>
+
+                <p style={{ fontSize: 13, marginTop: 18, textAlign: 'center', color: '#6b7280' }}>
+                  {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
+                  <span
+                    onClick={() => setIsSignUp(!isSignUp)}
+                    style={{ color: '#db2777', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    {isSignUp ? 'Log In' : 'Sign Up'}
+                  </span>
                 </p>
-                <div style={styles.miniCapabilityChips}>
-                  <span style={styles.miniChip}>
-                    <ImageIcon size={12} /> Paste & Resize Images
-                  </span>
-                  <span style={styles.miniChip}>
-                    <ZoomIn size={12} /> Pinch & Zoom 25%–500%
-                  </span>
-                  <span style={styles.miniChip}>4px–100px Font Scale</span>
-                </div>
               </div>
-            </div>
-          </div>
+            </aside>
+          </main>
 
-          <footer style={styles.developerFooter}>
-            © Kevin Hanson, developer
+          <footer style={styles.footerBar}>
+            © A.G., developer
           </footer>
         </div>
       </div>
     );
   }
 
-  const canUndo =
-    activeTabId !== 'archive' &&
-    (historyMap[activeTabId]?.past?.length || 0) > 0;
-  const canRedo =
-    activeTabId !== 'archive' &&
-    (historyMap[activeTabId]?.future?.length || 0) > 0;
+  const canUndo = activeTabId !== 'archive' && (historyMap[activeTabId]?.past?.length || 0) > 0;
+  const canRedo = activeTabId !== 'archive' && (historyMap[activeTabId]?.future?.length || 0) > 0;
   const selectedNotesList =
     activeTab?.type === 'board'
-      ? (activeTab.data.notes || []).filter((n) =>
-          selectedNoteIds.includes(n.id)
-        )
+      ? (activeTab.data.notes || []).filter((n) => selectedNoteIds.includes(n.id))
       : [];
   const primarySelectedNote = selectedNotesList[0] || null;
   const hasAnySelection =
-    selectedNoteIds.length > 0 ||
-    selectedStrokeIds.length > 0 ||
-    selectedImageIds.length > 0;
+    selectedNoteIds.length > 0 || selectedStrokeIds.length > 0 || selectedImageIds.length > 0;
 
   const formattedLastSaved = lastSavedAt
-    ? new Date(lastSavedAt).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      })
+    ? new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : 'Not yet';
 
   const lastSavedText = !isOnline
@@ -2490,8 +2335,7 @@ export default function App() {
         <div style={styles.tabScrollArea}>
           {ws.tabs.map((tab, idx) => {
             const grp = ws.groups.find((g) => g.id === tab.groupId);
-            const showGroupPill =
-              grp && (idx === 0 || ws.tabs[idx - 1].groupId !== grp.id);
+            const showGroupPill = grp && (idx === 0 || ws.tabs[idx - 1].groupId !== grp.id);
             if (grp?.collapsed && !showGroupPill) return null;
 
             const isDraggingThis = tabDragVisual?.tabId === tab.id;
@@ -2504,22 +2348,13 @@ export default function App() {
                     onClick={() =>
                       persistWs((prev) => ({
                         ...prev,
-                        groups: prev.groups.map((g) =>
-                          g.id === grp.id
-                            ? { ...g, collapsed: !g.collapsed }
-                            : g
-                        ),
+                        groups: prev.groups.map((g) => (g.id === grp.id ? { ...g, collapsed: !g.collapsed } : g))
                       }))
                     }
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      setContextMenu({
-                        x: e.clientX,
-                        y: e.clientY,
-                        kind: 'group',
-                        item: grp,
-                      });
+                      setContextMenu({ x: e.clientX, y: e.clientY, kind: 'group', item: grp });
                     }}
                     style={{ ...styles.groupPill, backgroundColor: grp.color }}
                   >
@@ -2533,10 +2368,8 @@ export default function App() {
                           persistWs((prev) => ({
                             ...prev,
                             groups: prev.groups.map((g) =>
-                              g.id === grp.id
-                                ? { ...g, name: renameText || 'Group' }
-                                : g
-                            ),
+                              g.id === grp.id ? { ...g, name: renameText || 'Group' } : g
+                            )
                           }));
                           setRenamingId(null);
                         }}
@@ -2567,28 +2400,17 @@ export default function App() {
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      setContextMenu({
-                        x: e.clientX,
-                        y: e.clientY,
-                        kind: 'tab',
-                        item: tab,
-                      });
+                      setContextMenu({ x: e.clientX, y: e.clientY, kind: 'tab', item: tab });
                     }}
                     style={{
-                      ...(activeTabId === tab.id
-                        ? styles.activeTab
-                        : styles.tab),
-                      borderBottom: grp
-                        ? `3px solid ${grp.color}`
-                        : '3px solid transparent',
-                      transform: isDraggingThis
-                        ? `translateX(${tabDragVisual.offsetX}px)`
-                        : 'none',
+                      ...(activeTabId === tab.id ? styles.activeTab : styles.tab),
+                      flex: '1 1 0',
+                      justifyContent: 'center',
+                      borderBottom: grp ? `3px solid ${grp.color}` : '3px solid transparent',
+                      transform: isDraggingThis ? `translateX(${tabDragVisual.offsetX}px)` : 'none',
                       zIndex: isDraggingThis ? 30 : 1,
                       position: 'relative',
-                      boxShadow: isDraggingThis
-                        ? '0 8px 18px rgba(0,0,0,0.35)'
-                        : 'none',
+                      boxShadow: isDraggingThis ? '0 8px 18px rgba(0,0,0,0.35)' : 'none',
                       borderLeft:
                         isDropTarget && tabDragVisual.dropSide === 'before'
                           ? '3px solid #3b82f6'
@@ -2596,24 +2418,13 @@ export default function App() {
                       borderRight:
                         isDropTarget && tabDragVisual.dropSide === 'after'
                           ? '3px solid #3b82f6'
-                          : undefined,
+                          : undefined
                     }}
                   >
-                    <span
-                      data-tab-grip="true"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        touchAction: 'none',
-                      }}
-                    >
+                    <span data-tab-grip="true" style={{ display: 'inline-flex', alignItems: 'center', touchAction: 'none' }}>
                       <GripVertical size={12} style={{ opacity: 0.5 }} />
                     </span>
-                    {tab.type === 'board' ? (
-                      <StickyNote size={14} />
-                    ) : (
-                      <LayoutGrid size={14} />
-                    )}
+                    {tab.type === 'board' ? <StickyNote size={14} /> : <LayoutGrid size={14} />}
                     {renamingId === tab.id ? (
                       <input
                         autoFocus
@@ -2624,10 +2435,8 @@ export default function App() {
                           persistWs((prev) => ({
                             ...prev,
                             tabs: prev.tabs.map((t) =>
-                              t.id === tab.id
-                                ? { ...t, title: renameText || 'Untitled' }
-                                : t
-                            ),
+                              t.id === tab.id ? { ...t, title: renameText || 'Untitled' } : t
+                            )
                           }));
                           setRenamingId(null);
                         }}
@@ -2643,23 +2452,13 @@ export default function App() {
             );
           })}
 
-          <button
-            ref={addBtnRef}
-            onClick={openAddMenu}
-            style={styles.addTabBtn}
-            title="New Tab"
-          >
+          <button ref={addBtnRef} onClick={openAddMenu} style={styles.addTabBtn} title="New Tab">
             <Plus size={16} />
           </button>
         </div>
 
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            position: 'relative',
-          }}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative', flexShrink: 0 }}
           onClick={(e) => e.stopPropagation()}
         >
           {(!isOnline || pendingSync) && (
@@ -2674,7 +2473,7 @@ export default function App() {
                 padding: '4px 8px',
                 borderRadius: 6,
                 marginBottom: 4,
-                whiteSpace: 'nowrap',
+                whiteSpace: 'nowrap'
               }}
             >
               <WifiOff size={12} /> {isOnline ? 'Syncing...' : 'Offline'}
@@ -2687,26 +2486,16 @@ export default function App() {
           >
             <Archive size={14} /> ({ws.archive.length})
           </button>
-          <button
-            onClick={() => setShowSettings(!showSettings)}
-            style={styles.iconTopBtn}
-            title="Settings"
-          >
+          <button onClick={() => setShowSettings(!showSettings)} style={styles.iconTopBtn} title="Settings">
             <Settings size={15} />
           </button>
-          <button
-            onClick={() => supabase.auth.signOut()}
-            style={styles.logoutBtn}
-            title="Log out"
-          >
+          <button onClick={() => supabase.auth.signOut()} style={styles.logoutBtn} title="Log out">
             <LogOut size={15} />
           </button>
 
           {showSettings && (
             <div style={styles.settingsPopover}>
-              <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
-                Mobile & Offline Settings
-              </div>
+              <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>Mobile & Offline Settings</div>
               <label
                 style={{
                   display: 'flex',
@@ -2714,7 +2503,7 @@ export default function App() {
                   gap: 8,
                   fontSize: 13,
                   cursor: 'pointer',
-                  marginBottom: 12,
+                  marginBottom: 12
                 }}
               >
                 <input
@@ -2730,7 +2519,7 @@ export default function App() {
                   fontSize: 12,
                   marginBottom: 4,
                   borderTop: '1px solid #e5e7eb',
-                  paddingTop: 10,
+                  paddingTop: 10
                 }}
               >
                 When reconnecting after offline edits:
@@ -2746,15 +2535,11 @@ export default function App() {
                   padding: 6,
                   borderRadius: 6,
                   border: '1px solid #d1d5db',
-                  fontSize: 12,
+                  fontSize: 12
                 }}
               >
-                <option value="overwrite">
-                  Overwrite cloud with offline edits
-                </option>
-                <option value="keep_cloud">
-                  Discard offline edits & keep cloud
-                </option>
+                <option value="overwrite">Overwrite cloud with offline edits</option>
+                <option value="keep_cloud">Discard offline edits & keep cloud</option>
               </select>
             </div>
           )}
@@ -2763,11 +2548,7 @@ export default function App() {
 
       {showAddMenu && (
         <div
-          style={{
-            ...styles.dropdownMenu,
-            top: addMenuPos.top,
-            left: addMenuPos.left,
-          }}
+          style={{ ...styles.dropdownMenu, top: addMenuPos.top, left: addMenuPos.left }}
           onClick={(e) => e.stopPropagation()}
         >
           <div onClick={() => addTab('board')} style={styles.menuItem}>
@@ -2781,11 +2562,7 @@ export default function App() {
 
       {contextMenu && (
         <div
-          style={{
-            ...styles.contextMenu,
-            top: contextMenu.y,
-            left: contextMenu.x,
-          }}
+          style={{ ...styles.contextMenu, top: contextMenu.y, left: contextMenu.x }}
           onClick={(e) => e.stopPropagation()}
         >
           {contextMenu.kind === 'tab' ? (
@@ -2801,10 +2578,7 @@ export default function App() {
                 Rename Tab
               </div>
               {!contextMenu.item.groupId && (
-                <div
-                  onClick={() => createGroupForTab(contextMenu.item.id)}
-                  style={styles.menuItem}
-                >
+                <div onClick={() => createGroupForTab(contextMenu.item.id)} style={styles.menuItem}>
                   <FolderPlus size={14} /> Add to New Group
                 </div>
               )}
@@ -2814,11 +2588,7 @@ export default function App() {
                   onClick={() => {
                     persistWs((prev) => ({
                       ...prev,
-                      tabs: prev.tabs.map((t) =>
-                        t.id === contextMenu.item.id
-                          ? { ...t, groupId: g.id }
-                          : t
-                      ),
+                      tabs: prev.tabs.map((t) => (t.id === contextMenu.item.id ? { ...t, groupId: g.id } : t))
                     }));
                     setContextMenu(null);
                   }}
@@ -2832,11 +2602,7 @@ export default function App() {
                   onClick={() => {
                     persistWs((prev) => ({
                       ...prev,
-                      tabs: prev.tabs.map((t) =>
-                        t.id === contextMenu.item.id
-                          ? { ...t, groupId: null }
-                          : t
-                      ),
+                      tabs: prev.tabs.map((t) => (t.id === contextMenu.item.id ? { ...t, groupId: null } : t))
                     }));
                     setContextMenu(null);
                   }}
@@ -2850,14 +2616,9 @@ export default function App() {
                   setConfirmDeleteTab(contextMenu.item);
                   setContextMenu(null);
                 }}
-                style={{
-                  ...styles.menuItem,
-                  color: '#dc2626',
-                  borderTop: '1px solid #e5e7eb',
-                }}
+                style={{ ...styles.menuItem, color: '#dc2626', borderTop: '1px solid #e5e7eb' }}
               >
-                <Trash2 size={14} /> Delete{' '}
-                {contextMenu.item.type === 'board' ? 'Whiteboard' : 'Table'}
+                <Trash2 size={14} /> Delete {contextMenu.item.type === 'board' ? 'Whiteboard' : 'Table'}
               </div>
             </>
           ) : (
@@ -2876,14 +2637,8 @@ export default function App() {
                 onClick={() => {
                   persistWs((prev) => ({
                     ...prev,
-                    groups: prev.groups.filter(
-                      (g) => g.id !== contextMenu.item.id
-                    ),
-                    tabs: prev.tabs.map((t) =>
-                      t.groupId === contextMenu.item.id
-                        ? { ...t, groupId: null }
-                        : t
-                    ),
+                    groups: prev.groups.filter((g) => g.id !== contextMenu.item.id),
+                    tabs: prev.tabs.map((t) => (t.groupId === contextMenu.item.id ? { ...t, groupId: null } : t))
                   }));
                   setContextMenu(null);
                 }}
@@ -2898,12 +2653,7 @@ export default function App() {
 
       {noteActionPopup && (
         <div
-          style={{
-            ...styles.contextMenu,
-            top: noteActionPopup.y,
-            left: noteActionPopup.x,
-            zIndex: 180,
-          }}
+          style={{ ...styles.contextMenu, top: noteActionPopup.y, left: noteActionPopup.x, zIndex: 180 }}
           onClick={(e) => e.stopPropagation()}
         >
           <div
@@ -2916,42 +2666,26 @@ export default function App() {
               borderBottom: '1px solid #e5e7eb',
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 6
             }}
           >
             <Layers size={12} /> Sticky Note Options
           </div>
-          <div
-            onClick={() => moveSelectedNotesLayer('top')}
-            style={styles.menuItem}
-          >
+          <div onClick={() => moveSelectedNotesLayer('top')} style={styles.menuItem}>
             Move to Top
           </div>
-          <div
-            onClick={() => moveSelectedNotesLayer('forward')}
-            style={styles.menuItem}
-          >
+          <div onClick={() => moveSelectedNotesLayer('forward')} style={styles.menuItem}>
             Move Forward
           </div>
-          <div
-            onClick={() => moveSelectedNotesLayer('backward')}
-            style={styles.menuItem}
-          >
+          <div onClick={() => moveSelectedNotesLayer('backward')} style={styles.menuItem}>
             Move Backward
           </div>
-          <div
-            onClick={() => moveSelectedNotesLayer('bottom')}
-            style={styles.menuItem}
-          >
+          <div onClick={() => moveSelectedNotesLayer('bottom')} style={styles.menuItem}>
             Move to Bottom
           </div>
           <div
             onClick={archiveSelectedItems}
-            style={{
-              ...styles.menuItem,
-              color: '#dc2626',
-              borderTop: '1px solid #e5e7eb',
-            }}
+            style={{ ...styles.menuItem, color: '#dc2626', borderTop: '1px solid #e5e7eb' }}
           >
             <Trash2 size={14} /> Archive Note
           </div>
@@ -2963,14 +2697,7 @@ export default function App() {
           style={styles.moreSettingsPopover}
           onClick={(e) => e.stopPropagation()}
         >
-          <div
-            style={{
-              fontWeight: 700,
-              fontSize: 12,
-              color: '#374151',
-              marginBottom: 8,
-            }}
-          >
+          <div style={{ fontWeight: 700, fontSize: 12, color: '#374151', marginBottom: 8 }}>
             Formatting
           </div>
           <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
@@ -2992,9 +2719,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() =>
-                applyRichCommand(primarySelectedNote.id, 'underline')
-              }
+              onClick={() => applyRichCommand(primarySelectedNote.id, 'underline')}
               style={styles.toolBtn}
               title="Underline (Ctrl+U)"
             >
@@ -3004,68 +2729,27 @@ export default function App() {
 
           {!isMobile && (
             <>
-              <div
-                style={{
-                  fontWeight: 700,
-                  fontSize: 12,
-                  color: '#374151',
-                  marginBottom: 6,
-                  borderTop: '1px solid #e5e7eb',
-                  paddingTop: 10,
-                }}
-              >
+              <div style={{ fontWeight: 700, fontSize: 12, color: '#374151', marginBottom: 6, borderTop: '1px solid #e5e7eb', paddingTop: 10 }}>
                 Layer Order
               </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 5,
-                  marginBottom: 12,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => moveSelectedNotesLayer('top')}
-                  style={styles.toolBtn}
-                >
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginBottom: 12 }}>
+                <button type="button" onClick={() => moveSelectedNotesLayer('top')} style={styles.toolBtn}>
                   Top
                 </button>
-                <button
-                  type="button"
-                  onClick={() => moveSelectedNotesLayer('bottom')}
-                  style={styles.toolBtn}
-                >
+                <button type="button" onClick={() => moveSelectedNotesLayer('bottom')} style={styles.toolBtn}>
                   Bottom
                 </button>
-                <button
-                  type="button"
-                  onClick={() => moveSelectedNotesLayer('forward')}
-                  style={styles.toolBtn}
-                >
+                <button type="button" onClick={() => moveSelectedNotesLayer('forward')} style={styles.toolBtn}>
                   Forward
                 </button>
-                <button
-                  type="button"
-                  onClick={() => moveSelectedNotesLayer('backward')}
-                  style={styles.toolBtn}
-                >
+                <button type="button" onClick={() => moveSelectedNotesLayer('backward')} style={styles.toolBtn}>
                   Backward
                 </button>
               </div>
             </>
           )}
 
-          <div
-            style={{
-              fontWeight: 700,
-              fontSize: 12,
-              color: '#374151',
-              marginBottom: 6,
-              borderTop: '1px solid #e5e7eb',
-              paddingTop: 10,
-            }}
-          >
+          <div style={{ fontWeight: 700, fontSize: 12, color: '#374151', marginBottom: 6, borderTop: '1px solid #e5e7eb', paddingTop: 10 }}>
             View Mode
           </div>
           <div style={{ display: 'flex', gap: 5 }}>
@@ -3074,9 +2758,7 @@ export default function App() {
                 key={mode}
                 type="button"
                 onClick={() => setBoardViewMode(mode)}
-                style={
-                  boardViewMode === mode ? styles.activeToolBtn : styles.toolBtn
-                }
+                style={boardViewMode === mode ? styles.activeToolBtn : styles.toolBtn}
               >
                 {mode.charAt(0).toUpperCase() + mode.slice(1)}
               </button>
@@ -3088,27 +2770,16 @@ export default function App() {
       {confirmDeleteTab && (
         <div style={styles.modalBackdrop}>
           <div style={styles.modalCard}>
-            <h3 style={{ margin: '0 0 8px' }}>
-              Delete "{confirmDeleteTab.title}"?
-            </h3>
+            <h3 style={{ margin: '0 0 8px' }}>Delete "{confirmDeleteTab.title}"?</h3>
             <p style={{ fontSize: 14, color: '#4b5563', marginBottom: 18 }}>
               Are you sure you want to delete this entire{' '}
-              {confirmDeleteTab.type === 'board' ? 'whiteboard' : 'table'}? This
-              cannot be undone.
+              {confirmDeleteTab.type === 'board' ? 'whiteboard' : 'table'}? This cannot be undone.
             </p>
-            <div
-              style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}
-            >
-              <button
-                onClick={() => setConfirmDeleteTab(null)}
-                style={styles.cancelBtn}
-              >
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button onClick={() => setConfirmDeleteTab(null)} style={styles.cancelBtn}>
                 Cancel
               </button>
-              <button
-                onClick={() => confirmRemoveTab(confirmDeleteTab)}
-                style={styles.confirmDeleteBtn}
-              >
+              <button onClick={() => confirmRemoveTab(confirmDeleteTab)} style={styles.confirmDeleteBtn}>
                 Confirm Delete
               </button>
             </div>
@@ -3117,23 +2788,12 @@ export default function App() {
       )}
 
       {activeTab?.type === 'board' && (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-          }}
-        >
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={styles.fixedBoardToolbar}>
             <div style={styles.fixedToolbarLeft}>
               <button
                 onClick={() => setToolMode('select')}
-                style={
-                  toolMode === 'select'
-                    ? styles.activeIconOnlyBtn
-                    : styles.iconOnlyBtn
-                }
+                style={toolMode === 'select' ? styles.activeIconOnlyBtn : styles.iconOnlyBtn}
                 title="Select"
               >
                 <MousePointer size={21} />
@@ -3141,32 +2801,20 @@ export default function App() {
 
               <button
                 onClick={() => setToolMode('draw')}
-                style={
-                  toolMode === 'draw'
-                    ? styles.activeIconOnlyBtn
-                    : styles.iconOnlyBtn
-                }
+                style={toolMode === 'draw' ? styles.activeIconOnlyBtn : styles.iconOnlyBtn}
                 title="Draw"
               >
                 <PenTool size={21} />
               </button>
 
-              <button
-                onClick={addNote}
-                style={styles.primaryIconOnlyBtn}
-                title="New Note"
-              >
+              <button onClick={addNote} style={styles.primaryIconOnlyBtn} title="New Note">
                 <StickyNote size={21} />
               </button>
 
               <button
                 onClick={archiveSelectedItems}
                 disabled={!hasAnySelection}
-                style={
-                  hasAnySelection
-                    ? styles.archiveIconOnlyBtn
-                    : styles.disabledIconOnlyBtn
-                }
+                style={hasAnySelection ? styles.archiveIconOnlyBtn : styles.disabledIconOnlyBtn}
                 title="Archive Selected"
               >
                 <Archive size={21} />
@@ -3175,12 +2823,7 @@ export default function App() {
               {toolMode === 'draw' && (
                 <>
                   <label style={styles.controlLabel}>
-                    Pen:{' '}
-                    <input
-                      type="color"
-                      value={penColor}
-                      onChange={(e) => setPenColor(e.target.value)}
-                    />
+                    Pen: <input type="color" value={penColor} onChange={(e) => setPenColor(e.target.value)} />
                   </label>
                   <label style={styles.controlLabel}>
                     Width:{' '}
@@ -3196,12 +2839,7 @@ export default function App() {
                   </label>
                   {activeTab.data.strokes?.length > 0 && (
                     <button
-                      onClick={() =>
-                        commitTabData(activeTab.id, (d) => ({
-                          ...d,
-                          strokes: [],
-                        }))
-                      }
+                      onClick={() => commitTabData(activeTab.id, (d) => ({ ...d, strokes: [] }))}
                       style={styles.archiveBtn}
                     >
                       Clear Ink
@@ -3219,18 +2857,12 @@ export default function App() {
                         key={c.value}
                         title={c.label}
                         onClick={() =>
-                          updateSelectedNotes(
-                            { bg_color: c.value },
-                            `Changed note color to ${c.label}`
-                          )
+                          updateSelectedNotes({ bg_color: c.value }, `Changed note color to ${c.label}`)
                         }
                         style={{
                           ...styles.colorDot,
                           backgroundColor: c.value,
-                          border:
-                            primarySelectedNote.bg_color === c.value
-                              ? '2px solid #000'
-                              : '1px solid #9ca3af',
+                          border: primarySelectedNote.bg_color === c.value ? '2px solid #000' : '1px solid #9ca3af'
                         }}
                       />
                     ))}
@@ -3252,13 +2884,7 @@ export default function App() {
                           `Changed note color to ${e.target.value}`
                         )
                       }
-                      style={{
-                        position: 'absolute',
-                        opacity: 0,
-                        width: 0,
-                        height: 0,
-                        pointerEvents: 'none',
-                      }}
+                      style={{ position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' }}
                     />
                   </label>
 
@@ -3268,10 +2894,7 @@ export default function App() {
                       type="color"
                       value={primarySelectedNote.text_color}
                       onChange={(e) =>
-                        updateSelectedNotes(
-                          { text_color: e.target.value },
-                          'Changed text color'
-                        )
+                        updateSelectedNotes({ text_color: e.target.value }, 'Changed text color')
                       }
                     />
                   </label>
@@ -3285,10 +2908,7 @@ export default function App() {
                       value={clampFontSize(primarySelectedNote.font_size)}
                       onChange={(e) => {
                         const sz = clampFontSize(e.target.value);
-                        updateSelectedNotes(
-                          { font_size: sz },
-                          `Changed font size to ${sz}px`
-                        );
+                        updateSelectedNotes({ font_size: sz }, `Changed font size to ${sz}px`);
                       }}
                       style={{ width: 64 }}
                       title="Font size (4px to 100px)"
@@ -3315,10 +2935,7 @@ export default function App() {
                       value={`${primarySelectedNote.width}x${primarySelectedNote.height}`}
                       onChange={(e) => {
                         const [w, h] = e.target.value.split('x').map(Number);
-                        updateSelectedNotes(
-                          { width: w, height: h },
-                          `Resized note to ${w}x${h}`
-                        );
+                        updateSelectedNotes({ width: w, height: h }, `Resized note to ${w}x${h}`);
                       }}
                     >
                       <option value="180x180">Small</option>
@@ -3333,9 +2950,7 @@ export default function App() {
                       e.stopPropagation();
                       setShowMoreSettings((prev) => !prev);
                     }}
-                    style={
-                      showMoreSettings ? styles.activeToolBtn : styles.toolBtn
-                    }
+                    style={showMoreSettings ? styles.activeToolBtn : styles.toolBtn}
                   >
                     See more settings <ChevronDown size={13} />
                   </button>
@@ -3345,51 +2960,23 @@ export default function App() {
 
             <div style={styles.fixedToolbarRight}>
               {showSavedBadge && (
-                <span
-                  style={styles.lastSavedBadge}
-                  title="Last cloud save status"
-                >
+                <span style={styles.lastSavedBadge} title="Last cloud save status">
                   {lastSavedText}
                 </span>
               )}
-              <button
-                onClick={() => adjustZoom(-0.15)}
-                style={styles.toolBtn}
-                title="Zoom Out"
-              >
+              <button onClick={() => adjustZoom(-0.15)} style={styles.toolBtn} title="Zoom Out">
                 <Minus size={14} />
               </button>
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  minWidth: 38,
-                  textAlign: 'center',
-                }}
-              >
+              <span style={{ fontSize: 12, fontWeight: 600, minWidth: 38, textAlign: 'center' }}>
                 {Math.round(zoom * 100)}%
               </span>
-              <button
-                onClick={() => adjustZoom(0.15)}
-                style={styles.toolBtn}
-                title="Zoom In"
-              >
+              <button onClick={() => adjustZoom(0.15)} style={styles.toolBtn} title="Zoom In">
                 <Plus size={14} />
               </button>
-              <button
-                onClick={handleUndo}
-                disabled={!canUndo}
-                style={canUndo ? styles.toolBtn : styles.disabledBtn}
-                title="Undo"
-              >
+              <button onClick={handleUndo} disabled={!canUndo} style={canUndo ? styles.toolBtn : styles.disabledBtn} title="Undo">
                 <Undo2 size={15} />
               </button>
-              <button
-                onClick={handleRedo}
-                disabled={!canRedo}
-                style={canRedo ? styles.toolBtn : styles.disabledBtn}
-                title="Redo"
-              >
+              <button onClick={handleRedo} disabled={!canRedo} style={canRedo ? styles.toolBtn : styles.disabledBtn} title="Redo">
                 <Redo2 size={15} />
               </button>
             </div>
@@ -3400,12 +2987,7 @@ export default function App() {
             style={{
               ...styles.canvas,
               cursor: toolMode === 'draw' ? 'crosshair' : 'default',
-              backgroundSize:
-                boardViewMode === 'compact'
-                  ? '14px 14px'
-                  : boardViewMode === 'spacious'
-                  ? '32px 32px'
-                  : '20px 20px',
+              backgroundSize: boardViewMode === 'compact' ? '14px 14px' : boardViewMode === 'spacious' ? '32px 32px' : '20px 20px'
             }}
             onContextMenu={(e) => e.preventDefault()}
             onPointerDown={handleCanvasPointerDown}
@@ -3415,20 +2997,14 @@ export default function App() {
             onTouchMove={handleCanvasTouchMove}
             onTouchEnd={handleCanvasTouchEnd}
           >
-            <div
-              style={{
-                width: 3000 * zoom,
-                height: 3000 * zoom,
-                position: 'relative',
-              }}
-            >
+            <div style={{ width: 3000 * zoom, height: 3000 * zoom, position: 'relative' }}>
               <div
                 style={{
                   transform: `scale(${zoom})`,
                   transformOrigin: '0 0',
                   width: 3000,
                   height: 3000,
-                  position: 'relative',
+                  position: 'relative'
                 }}
               >
                 <svg
@@ -3438,21 +3014,14 @@ export default function App() {
                     left: 0,
                     width: 3000,
                     height: 3000,
-                    pointerEvents: toolMode === 'select' ? 'auto' : 'none',
+                    pointerEvents: toolMode === 'select' ? 'auto' : 'none'
                   }}
                 >
                   {(activeTab.data.strokes || []).map((s) => {
                     const isSelected = selectedStrokeIds.includes(s.id);
-                    const ptsAttr =
-                      s.pointsStr ||
-                      (s.points || []).map((p) => `${p.x},${p.y}`).join(' ');
+                    const ptsAttr = s.pointsStr || (s.points || []).map((p) => `${p.x},${p.y}`).join(' ');
                     return (
-                      <g
-                        key={s.id}
-                        style={{
-                          cursor: toolMode === 'select' ? 'move' : 'default',
-                        }}
-                      >
+                      <g key={s.id} style={{ cursor: toolMode === 'select' ? 'move' : 'default' }}>
                         <polyline
                           fill="none"
                           stroke="transparent"
@@ -3460,9 +3029,7 @@ export default function App() {
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           points={ptsAttr}
-                          pointerEvents={
-                            toolMode === 'select' ? 'stroke' : 'none'
-                          }
+                          pointerEvents={toolMode === 'select' ? 'stroke' : 'none'}
                           onPointerDown={(e) => handleStrokePointerDown(e, s)}
                         />
                         {isSelected && (
@@ -3535,7 +3102,7 @@ export default function App() {
                         userSelect: 'none',
                         touchAction: 'none',
                         pointerEvents: toolMode === 'draw' ? 'none' : 'auto',
-                        backgroundColor: '#fff',
+                        backgroundColor: '#fff'
                       }}
                     >
                       <img
@@ -3547,31 +3114,25 @@ export default function App() {
                           height: '100%',
                           objectFit: 'contain',
                           display: 'block',
-                          pointerEvents: 'none',
+                          pointerEvents: 'none'
                         }}
                       />
                       <div
-                        onPointerDown={(e) =>
-                          handleImageResizeDown(e, img, 'right')
-                        }
+                        onPointerDown={(e) => handleImageResizeDown(e, img, 'right')}
                         onPointerMove={handleImagePointerMove}
                         onPointerUp={handleImagePointerUp}
                         title="Drag right edge to resize width"
                         style={styles.resizeRightEdge}
                       />
                       <div
-                        onPointerDown={(e) =>
-                          handleImageResizeDown(e, img, 'bottom')
-                        }
+                        onPointerDown={(e) => handleImageResizeDown(e, img, 'bottom')}
                         onPointerMove={handleImagePointerMove}
                         onPointerUp={handleImagePointerUp}
                         title="Drag bottom edge to resize height"
                         style={styles.resizeBottomEdge}
                       />
                       <div
-                        onPointerDown={(e) =>
-                          handleImageResizeDown(e, img, 'bottom-right')
-                        }
+                        onPointerDown={(e) => handleImageResizeDown(e, img, 'bottom-right')}
                         onPointerMove={handleImagePointerMove}
                         onPointerUp={handleImagePointerUp}
                         title="Drag corner to resize image"
@@ -3592,7 +3153,7 @@ export default function App() {
                       border: '1.5px solid #2563eb',
                       backgroundColor: 'rgba(37, 99, 235, 0.14)',
                       pointerEvents: 'none',
-                      zIndex: 999,
+                      zIndex: 999
                     }}
                   />
                 )}
@@ -3600,11 +3161,7 @@ export default function App() {
                 {(activeTab.data.notes || []).map((note, index) => {
                   const isNoteSelected = selectedNoteIds.includes(note.id);
                   const editorPadding =
-                    boardViewMode === 'compact'
-                      ? 6
-                      : boardViewMode === 'spacious'
-                      ? 16
-                      : 10;
+                    boardViewMode === 'compact' ? 6 : boardViewMode === 'spacious' ? 16 : 10;
 
                   return (
                     <div
@@ -3635,7 +3192,7 @@ export default function App() {
                         height: note.height,
                         backgroundColor: note.bg_color,
                         outline: isNoteSelected ? '2px solid #2563eb' : 'none',
-                        pointerEvents: toolMode === 'draw' ? 'none' : 'auto',
+                        pointerEvents: toolMode === 'draw' ? 'none' : 'auto'
                       }}
                     >
                       <div
@@ -3644,39 +3201,19 @@ export default function App() {
                         onPointerUp={handleNotePointerUp}
                         style={styles.dragHandle}
                       >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            flex: 1,
-                            minWidth: 0,
-                          }}
-                        >
-                          <span
-                            data-tab-grip="true"
-                            style={{ touchAction: 'none' }}
-                          >
-                            ⠿
-                          </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
+                          <span data-tab-grip="true" style={{ touchAction: 'none' }}>⠿</span>
                           {renamingNoteId === note.id ? (
                             <input
                               autoFocus
                               value={noteTitleDraft}
                               onClick={(e) => e.stopPropagation()}
                               onPointerDown={(e) => e.stopPropagation()}
-                              onChange={(e) =>
-                                setNoteTitleDraft(e.target.value)
-                              }
+                              onChange={(e) => setNoteTitleDraft(e.target.value)}
                               onBlur={() => {
-                                const nextTitle =
-                                  noteTitleDraft.trim() || 'Note';
+                                const nextTitle = noteTitleDraft.trim() || 'Note';
                                 if (nextTitle !== (note.title || 'Note')) {
-                                  updateNote(
-                                    note.id,
-                                    { title: nextTitle },
-                                    `Renamed note to "${nextTitle}"`
-                                  );
+                                  updateNote(note.id, { title: nextTitle }, `Renamed note to "${nextTitle}"`);
                                 }
                                 setRenamingNoteId(null);
                               }}
@@ -3701,14 +3238,7 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <span
-                          style={{
-                            fontSize: 10,
-                            opacity: 0.7,
-                            marginLeft: 6,
-                            flexShrink: 0,
-                          }}
-                        >
+                        <span style={{ fontSize: 10, opacity: 0.7, marginLeft: 6, flexShrink: 0 }}>
                           {new Date(note.created_at).toLocaleDateString()}
                         </span>
                       </div>
@@ -3731,16 +3261,10 @@ export default function App() {
                             const snapshot = preEditSnapshot.current;
                             preEditSnapshot.current = null;
                             setHistoryMap((prev) => {
-                              const entry = prev[activeTab.id] || {
-                                past: [],
-                                future: [],
-                              };
+                              const entry = prev[activeTab.id] || { past: [], future: [] };
                               return {
                                 ...prev,
-                                [activeTab.id]: {
-                                  past: [...entry.past.slice(-29), snapshot],
-                                  future: [],
-                                },
+                                [activeTab.id]: { past: [...entry.past.slice(-29), snapshot], future: [] }
                               };
                             });
                           }
@@ -3757,9 +3281,7 @@ export default function App() {
                       />
 
                       <div
-                        onPointerDown={(e) =>
-                          handleNoteResizeDown(e, note, 'right')
-                        }
+                        onPointerDown={(e) => handleNoteResizeDown(e, note, 'right')}
                         onPointerMove={handleNotePointerMove}
                         onPointerUp={handleNotePointerUp}
                         title="Drag right edge to resize width"
@@ -3767,9 +3289,7 @@ export default function App() {
                       />
 
                       <div
-                        onPointerDown={(e) =>
-                          handleNoteResizeDown(e, note, 'bottom')
-                        }
+                        onPointerDown={(e) => handleNoteResizeDown(e, note, 'bottom')}
                         onPointerMove={handleNotePointerMove}
                         onPointerUp={handleNotePointerUp}
                         title="Drag bottom edge to resize height"
@@ -3777,9 +3297,7 @@ export default function App() {
                       />
 
                       <div
-                        onPointerDown={(e) =>
-                          handleNoteResizeDown(e, note, 'bottom-right')
-                        }
+                        onPointerDown={(e) => handleNoteResizeDown(e, note, 'bottom-right')}
                         onPointerMove={handleNotePointerMove}
                         onPointerUp={handleNotePointerUp}
                         title="Drag corner to resize"
@@ -3795,70 +3313,32 @@ export default function App() {
       )}
 
       {activeTab?.type === 'table' && (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-          }}
-        >
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={styles.toolbar}>
             <div style={styles.controlsGroup}>
-              <h3
-                style={{
-                  margin: 0,
-                  fontSize: 15,
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                }}
-              >
-                {activeTab.title} ({activeTab.data.rowHeaders.length}×
-                {activeTab.data.colHeaders.length})
+              <h3 style={{ margin: 0, fontSize: 15, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                {activeTab.title} ({activeTab.data.rowHeaders.length}×{activeTab.data.colHeaders.length})
               </h3>
 
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  flexShrink: 0,
-                }}
-              >
-                <button
-                  onClick={addTableRow}
-                  style={styles.toolBtn}
-                  title="Add Row"
-                >
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                <button onClick={addTableRow} style={styles.toolBtn} title="Add Row">
                   <Plus size={13} /> Row
                 </button>
                 <button
                   onClick={removeTableRow}
                   disabled={activeTab.data.rowHeaders.length <= 1}
-                  style={
-                    activeTab.data.rowHeaders.length <= 1
-                      ? styles.disabledBtn
-                      : styles.toolBtn
-                  }
+                  style={activeTab.data.rowHeaders.length <= 1 ? styles.disabledBtn : styles.toolBtn}
                   title="Remove Last Row"
                 >
                   <Minus size={13} /> Row
                 </button>
-                <button
-                  onClick={addTableCol}
-                  style={styles.toolBtn}
-                  title="Add Column"
-                >
+                <button onClick={addTableCol} style={styles.toolBtn} title="Add Column">
                   <Plus size={13} /> Col
                 </button>
                 <button
                   onClick={removeTableCol}
                   disabled={activeTab.data.colHeaders.length <= 1}
-                  style={
-                    activeTab.data.colHeaders.length <= 1
-                      ? styles.disabledBtn
-                      : styles.toolBtn
-                  }
+                  style={activeTab.data.colHeaders.length <= 1 ? styles.disabledBtn : styles.toolBtn}
                   title="Remove Last Column"
                 >
                   <Minus size={13} /> Col
@@ -3870,12 +3350,7 @@ export default function App() {
                 <input
                   type="color"
                   value={activeTab.data.textColor || '#111827'}
-                  onChange={(e) =>
-                    commitTabData(activeTab.id, (d) => ({
-                      ...d,
-                      textColor: e.target.value,
-                    }))
-                  }
+                  onChange={(e) => commitTabData(activeTab.id, (d) => ({ ...d, textColor: e.target.value }))}
                 />
               </label>
 
@@ -3887,10 +3362,7 @@ export default function App() {
                   max="100"
                   value={clampFontSize(activeTab.data.fontSize || 14)}
                   onChange={(e) =>
-                    commitTabData(activeTab.id, (d) => ({
-                      ...d,
-                      fontSize: clampFontSize(e.target.value),
-                    }))
+                    commitTabData(activeTab.id, (d) => ({ ...d, fontSize: clampFontSize(e.target.value) }))
                   }
                   style={{ width: 64 }}
                   title="Table font size (4px to 100px)"
@@ -3901,10 +3373,7 @@ export default function App() {
                   max="100"
                   value={activeTab.data.fontSize || 14}
                   onChange={(e) =>
-                    commitTabData(activeTab.id, (d) => ({
-                      ...d,
-                      fontSize: clampFontSize(e.target.value),
-                    }))
+                    commitTabData(activeTab.id, (d) => ({ ...d, fontSize: clampFontSize(e.target.value) }))
                   }
                   style={{ width: 54, padding: 3 }}
                 />
@@ -3912,38 +3381,19 @@ export default function App() {
 
               <label style={styles.controlLabel}>
                 Cell Fill:{' '}
-                {[
-                  '',
-                  '#fef08a',
-                  '#bbf7d0',
-                  '#bfdbfe',
-                  '#fbcfe8',
-                  '#fed7aa',
-                  '#e5e7eb',
-                ].map((c) => {
-                  const activeColor = selectedCellKey
-                    ? activeTab.data.cellColors?.[selectedCellKey] || ''
-                    : '';
+                {['', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e5e7eb'].map((c) => {
+                  const activeColor = selectedCellKey ? activeTab.data.cellColors?.[selectedCellKey] || '' : '';
                   return (
                     <span
                       key={c || 'none'}
                       onClick={() => setCellBackgroundColor(c)}
-                      title={
-                        selectedCellKey
-                          ? c
-                            ? `Fill cell ${c}`
-                            : 'Clear cell fill'
-                          : 'Select a cell first'
-                      }
+                      title={selectedCellKey ? (c ? `Fill cell ${c}` : 'Clear cell fill') : 'Select a cell first'}
                       style={{
                         ...styles.colorDot,
                         backgroundColor: c || '#ffffff',
                         opacity: selectedCellKey ? 1 : 0.45,
-                        border:
-                          activeColor === c && selectedCellKey
-                            ? '2px solid #000'
-                            : '1px solid #9ca3af',
-                        position: 'relative',
+                        border: activeColor === c && selectedCellKey ? '2px solid #000' : '1px solid #9ca3af',
+                        position: 'relative'
                       }}
                     >
                       {!c && (
@@ -3956,7 +3406,7 @@ export default function App() {
                             justifyContent: 'center',
                             fontSize: 10,
                             color: '#dc2626',
-                            fontWeight: 700,
+                            fontWeight: 700
                           }}
                         >
                           ×
@@ -3968,9 +3418,7 @@ export default function App() {
                 {selectedCellKey && (
                   <input
                     type="color"
-                    value={
-                      activeTab.data.cellColors?.[selectedCellKey] || '#ffffff'
-                    }
+                    value={activeTab.data.cellColors?.[selectedCellKey] || '#ffffff'}
                     onChange={(e) => setCellBackgroundColor(e.target.value)}
                     title="Custom cell fill color"
                   />
@@ -3978,50 +3426,23 @@ export default function App() {
               </label>
             </div>
 
-            <div
-              style={{
-                marginLeft: 'auto',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                flexShrink: 0,
-              }}
-            >
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
               {showSavedBadge && (
-                <span
-                  style={styles.lastSavedBadge}
-                  title="Last cloud save status"
-                >
+                <span style={styles.lastSavedBadge} title="Last cloud save status">
                   {lastSavedText}
                 </span>
               )}
-              <button
-                onClick={handleUndo}
-                disabled={!canUndo}
-                style={canUndo ? styles.toolBtn : styles.disabledBtn}
-              >
+              <button onClick={handleUndo} disabled={!canUndo} style={canUndo ? styles.toolBtn : styles.disabledBtn}>
                 <Undo2 size={15} />
               </button>
-              <button
-                onClick={handleRedo}
-                disabled={!canRedo}
-                style={canRedo ? styles.toolBtn : styles.disabledBtn}
-              >
+              <button onClick={handleRedo} disabled={!canRedo} style={canRedo ? styles.toolBtn : styles.disabledBtn}>
                 <Redo2 size={15} />
               </button>
             </div>
           </div>
 
           <div style={{ padding: 20, overflow: 'auto', flex: 1 }}>
-            <table
-              style={{
-                ...styles.table,
-                minWidth: Math.max(
-                  600,
-                  (activeTab.data.colHeaders.length + 1) * 160
-                ),
-              }}
-            >
+            <table style={{ ...styles.table, minWidth: Math.max(600, (activeTab.data.colHeaders.length + 1) * 160) }}>
               <thead>
                 <tr>
                   <th style={styles.cornerCell}>Row / Col</th>
@@ -4035,10 +3456,7 @@ export default function App() {
                         style={{
                           ...styles.headerCell,
                           backgroundColor: bg,
-                          outline:
-                            selectedCellKey === hdrKey
-                              ? '2px solid #2563eb'
-                              : 'none',
+                          outline: selectedCellKey === hdrKey ? '2px solid #2563eb' : 'none'
                         }}
                       >
                         <textarea
@@ -4068,14 +3486,9 @@ export default function App() {
                               setHistoryMap((prev) => ({
                                 ...prev,
                                 [activeTab.id]: {
-                                  past: [
-                                    ...(prev[activeTab.id]?.past || []).slice(
-                                      -29
-                                    ),
-                                    snapshot,
-                                  ],
-                                  future: [],
-                                },
+                                  past: [...(prev[activeTab.id]?.past || []).slice(-29), snapshot],
+                                  future: []
+                                }
                               }));
                             }
                             keepFocusIfEnabled(e);
@@ -4083,7 +3496,7 @@ export default function App() {
                           style={{
                             ...styles.headerInput,
                             color: activeTab.data.textColor,
-                            fontSize: activeTab.data.fontSize,
+                            fontSize: activeTab.data.fontSize
                           }}
                         />
                       </th>
@@ -4094,8 +3507,7 @@ export default function App() {
               <tbody>
                 {activeTab.data.rowHeaders.map((row, rIdx) => {
                   const rowHdrKey = `row-${rIdx}`;
-                  const rowBg =
-                    activeTab.data.cellColors?.[rowHdrKey] || '#f9fafb';
+                  const rowBg = activeTab.data.cellColors?.[rowHdrKey] || '#f9fafb';
                   return (
                     <tr key={rIdx}>
                       <td
@@ -4103,10 +3515,7 @@ export default function App() {
                         style={{
                           ...styles.headerCell,
                           backgroundColor: rowBg,
-                          outline:
-                            selectedCellKey === rowHdrKey
-                              ? '2px solid #2563eb'
-                              : 'none',
+                          outline: selectedCellKey === rowHdrKey ? '2px solid #2563eb' : 'none'
                         }}
                       >
                         <textarea
@@ -4136,14 +3545,9 @@ export default function App() {
                               setHistoryMap((prev) => ({
                                 ...prev,
                                 [activeTab.id]: {
-                                  past: [
-                                    ...(prev[activeTab.id]?.past || []).slice(
-                                      -29
-                                    ),
-                                    snapshot,
-                                  ],
-                                  future: [],
-                                },
+                                  past: [...(prev[activeTab.id]?.past || []).slice(-29), snapshot],
+                                  future: []
+                                }
                               }));
                             }
                             keepFocusIfEnabled(e);
@@ -4151,14 +3555,13 @@ export default function App() {
                           style={{
                             ...styles.headerInput,
                             color: activeTab.data.textColor,
-                            fontSize: activeTab.data.fontSize,
+                            fontSize: activeTab.data.fontSize
                           }}
                         />
                       </td>
                       {activeTab.data.colHeaders.map((_, cIdx) => {
                         const key = `${rIdx}-${cIdx}`;
-                        const cellBg =
-                          activeTab.data.cellColors?.[key] || '#ffffff';
+                        const cellBg = activeTab.data.cellColors?.[key] || '#ffffff';
                         return (
                           <td
                             key={key}
@@ -4166,10 +3569,7 @@ export default function App() {
                             style={{
                               ...styles.dataCell,
                               backgroundColor: cellBg,
-                              outline:
-                                selectedCellKey === key
-                                  ? '2px solid #2563eb'
-                                  : 'none',
+                              outline: selectedCellKey === key ? '2px solid #2563eb' : 'none'
                             }}
                           >
                             <textarea
@@ -4187,7 +3587,7 @@ export default function App() {
                                   activeTab.id,
                                   (d) => ({
                                     ...d,
-                                    cells: { ...d.cells, [key]: val },
+                                    cells: { ...d.cells, [key]: val }
                                   }),
                                   false
                                 );
@@ -4199,14 +3599,9 @@ export default function App() {
                                   setHistoryMap((prev) => ({
                                     ...prev,
                                     [activeTab.id]: {
-                                      past: [
-                                        ...(
-                                          prev[activeTab.id]?.past || []
-                                        ).slice(-29),
-                                        snapshot,
-                                      ],
-                                      future: [],
-                                    },
+                                      past: [...(prev[activeTab.id]?.past || []).slice(-29), snapshot],
+                                      future: []
+                                    }
                                   }));
                                 }
                                 keepFocusIfEnabled(e);
@@ -4215,7 +3610,7 @@ export default function App() {
                                 ...styles.cellInput,
                                 backgroundColor: 'transparent',
                                 color: activeTab.data.textColor,
-                                fontSize: activeTab.data.fontSize,
+                                fontSize: activeTab.data.fontSize
                               }}
                             />
                           </td>
@@ -4233,59 +3628,26 @@ export default function App() {
       {activeTabId === 'archive' && (
         <div style={{ padding: 20, overflowY: 'auto', flex: 1 }}>
           <h3 style={{ marginTop: 0 }}>Archived Notes & Edit History</h3>
-          {ws.archive.length === 0 && (
-            <p style={{ color: '#6b7280' }}>No archived notes yet.</p>
-          )}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-              gap: 16,
-            }}
-          >
+          {ws.archive.length === 0 && <p style={{ color: '#6b7280' }}>No archived notes yet.</p>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
             {ws.archive.map((note) => (
-              <div
-                key={note.id}
-                style={{
-                  ...styles.archiveCard,
-                  borderLeft: `6px solid ${note.bg_color}`,
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: '#6b7280',
-                    marginBottom: 4,
-                  }}
-                >
+              <div key={note.id} style={{ ...styles.archiveCard, borderLeft: `6px solid ${note.bg_color}` }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#6b7280', marginBottom: 4 }}>
                   {note.title || 'Note'}
                 </div>
-                <p
-                  style={{
-                    fontWeight: 600,
-                    margin: '0 0 8px',
-                    whiteSpace: 'pre-wrap',
-                  }}
-                >
+                <p style={{ fontWeight: 600, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>
                   {note.content || '(Empty note)'}
                 </p>
-                <div
-                  style={{ fontSize: 12, color: '#4b5563', marginBottom: 8 }}
-                >
+                <div style={{ fontSize: 12, color: '#4b5563', marginBottom: 8 }}>
                   <div>
-                    <strong>Board:</strong>{' '}
-                    {note.originTabTitle || 'Main Board'}
+                    <strong>Board:</strong> {note.originTabTitle || 'Main Board'}
                   </div>
                   <div>
-                    <strong>Created:</strong>{' '}
-                    {new Date(note.created_at).toLocaleString()}
+                    <strong>Created:</strong> {new Date(note.created_at).toLocaleString()}
                   </div>
                   <div>
                     <strong>Ended:</strong>{' '}
-                    {note.ended_at
-                      ? new Date(note.ended_at).toLocaleString()
-                      : 'N/A'}
+                    {note.ended_at ? new Date(note.ended_at).toLocaleString() : 'N/A'}
                   </div>
                 </div>
                 <div style={styles.historyBox}>
@@ -4296,28 +3658,18 @@ export default function App() {
                       marginBottom: 4,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 4,
+                      gap: 4
                     }}
                   >
                     <Clock size={12} /> Modification Log:
                   </div>
                   {(note.edit_history || []).map((entry, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        fontSize: 11,
-                        color: '#374151',
-                        marginBottom: 2,
-                      }}
-                    >
+                    <div key={idx} style={{ fontSize: 11, color: '#374151', marginBottom: 2 }}>
                       [{entry.time}] {entry.change}
                     </div>
                   ))}
                 </div>
-                <button
-                  onClick={() => restoreArchivedNote(note)}
-                  style={styles.restoreBtn}
-                >
+                <button onClick={() => restoreArchivedNote(note)} style={styles.restoreBtn}>
                   <RotateCcw size={13} /> Restore to Board
                 </button>
               </div>
@@ -4332,295 +3684,475 @@ export default function App() {
 const styles = {
   appWrapper: {
     height: '100vh',
+    width: '100%',
     display: 'flex',
     flexDirection: 'column',
     fontFamily: 'system-ui, sans-serif',
-    backgroundColor: '#f3f4f6',
+    backgroundColor: '#ffffff',
     overscrollBehavior: 'none',
-    overflow: 'hidden',
+    overflow: 'hidden'
   },
-  crimsonAuthPage: {
+  pureWhiteAuthPage: {
     minHeight: '100vh',
-    display: 'flex',
-    alignItems: 'stretch',
-    justifyContent: 'center',
-    padding: '20px 16px',
-    background:
-      'radial-gradient(circle at 12% 10%, rgba(255, 42, 133, 0.36), transparent 42%), radial-gradient(circle at 88% 18%, rgba(225, 29, 72, 0.42), transparent 45%), linear-gradient(145deg, #2a0414 0%, #580828 48%, #38051c 100%)',
-    color: '#fff',
-    fontFamily: 'system-ui, -apple-system, sans-serif',
-    boxSizing: 'border-box',
-  },
-  crimsonAuthContainer: {
     width: '100%',
-    maxWidth: 1080,
+    backgroundColor: '#ffffff',
+    color: '#1f2937',
+    fontFamily: 'system-ui, -apple-system, sans-serif',
+    display: 'flex',
+    justifyContent: 'center',
+    padding: '18px 20px',
+    boxSizing: 'border-box',
+    overflowX: 'hidden'
+  },
+  pureWhiteShell: {
+    width: '100%',
+    minHeight: 'calc(100vh - 36px)',
     display: 'flex',
     flexDirection: 'column',
+    justifyContent: 'space-between',
+    gap: 18
+  },
+  heroSection: {
+    display: 'flex',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
+    padding: '14px 18px',
+    borderRadius: 18,
+    backgroundColor: '#ffffff',
+    border: '1px solid #fbcfe8'
   },
-  topInfoCard: {
-    background:
-      'linear-gradient(120deg, rgba(190, 18, 60, 0.72), rgba(162, 28, 175, 0.66))',
-    border: '1px solid rgba(255, 130, 185, 0.42)',
-    borderRadius: 16,
-    padding: '16px 20px',
-    boxShadow: '0 14px 30px rgba(0, 0, 0, 0.28)',
-    backdropFilter: 'blur(10px)',
-  },
-  infoBadgeRow: {
+  graphPaperCardLeft: {
+    flex: '0 1 250px',
+    minWidth: 190,
+    height: 128,
+    borderRadius: 12,
+    border: '1px solid #f472b6',
+    backgroundColor: '#ffffff',
+    backgroundImage:
+      'linear-gradient(to right, rgba(244, 114, 182, 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(244, 114, 182, 0.22) 1px, transparent 1px)',
+    backgroundSize: '14px 14px',
     display: 'flex',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 8,
+    justifyContent: 'center',
+    padding: 10,
+    boxSizing: 'border-box'
   },
-  infoPill: {
+  graphPaperCardRight: {
+    flex: '0 1 250px',
+    minWidth: 190,
+    height: 128,
+    borderRadius: 12,
+    border: '1px solid #f472b6',
+    backgroundColor: '#ffffff',
+    backgroundImage:
+      'linear-gradient(to right, rgba(244, 114, 182, 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(244, 114, 182, 0.22) 1px, transparent 1px)',
+    backgroundSize: '14px 14px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 10,
+    boxSizing: 'border-box'
+  },
+  stickyNoteOnGraphLeft: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#fef08a',
+    border: '1px solid #facc15',
+    borderRadius: 8,
+    padding: '10px 10px 8px',
+    boxShadow: '0 6px 14px rgba(225, 29, 72, 0.12)',
+    transform: 'rotate(-2deg)',
+    position: 'relative',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxSizing: 'border-box'
+  },
+  stickyNoteOnGraphRight: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#fce7f3',
+    border: '1px solid #f472b6',
+    borderRadius: 8,
+    padding: '10px 10px 8px',
+    boxShadow: '0 6px 14px rgba(219, 39, 119, 0.12)',
+    transform: 'rotate(2deg)',
+    position: 'relative',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxSizing: 'border-box'
+  },
+  graphPinDot: {
+    position: 'absolute',
+    top: 6,
+    left: '50%',
+    transform: 'translateX(-50%)',
+    width: 8,
+    height: 8,
+    borderRadius: '50%',
+    backgroundColor: '#e11d48'
+  },
+  graphTypewriterText: {
+    margin: 0,
+    fontSize: 12.5,
+    fontWeight: 700,
+    color: '#831843',
+    lineHeight: 1.35,
+    textAlign: 'center',
+    minHeight: 34
+  },
+  centerTitleBox: {
+    flex: '1 1 auto',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '8px 12px',
+    minWidth: 220
+  },
+  lightningTitleRow: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    color: '#ffe4f1',
-    padding: '4px 10px',
-    borderRadius: 999,
-    fontSize: 12,
-    fontWeight: 700,
+    gap: 10
   },
-  infoRangePill: {
-    fontSize: 12,
-    fontWeight: 600,
-    color: '#ffd6e7',
-    backgroundColor: 'rgba(42, 4, 20, 0.45)',
-    padding: '4px 10px',
-    borderRadius: 999,
-    border: '1px solid rgba(255, 150, 195, 0.28)',
+  lightningWordmark: {
+    margin: 0,
+    fontFamily: "'Orbitron', 'Audiowide', 'Trebuchet MS', sans-serif",
+    fontSize: 'clamp(34px, 4.6vw, 58px)',
+    fontWeight: 900,
+    fontStyle: 'italic',
+    lineHeight: 1.35,
+    paddingBottom: 8,
+    letterSpacing: '0.03em',
+    background: 'linear-gradient(105deg, #e11d48 0%, #db2777 55%, #c026d3 100%)',
+    WebkitBackgroundClip: 'text',
+    WebkitTextFillColor: 'transparent'
   },
-  infoCardTitleRow: {
+  authSplitRow: {
     display: 'flex',
     flexWrap: 'wrap',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  brandWordmark: {
-    margin: 0,
-    fontSize: 34,
-    fontWeight: 900,
-    letterSpacing: '-0.03em',
-    background: 'linear-gradient(90deg, #ffffff 0%, #ff9ec7 48%, #ff4da6 100%)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent',
-    textShadow: '0 6px 24px rgba(255, 42, 133, 0.35)',
-  },
-  topInfoText: {
-    margin: 0,
-    fontSize: 14,
-    color: '#ffe4ef',
-    maxWidth: 660,
-    lineHeight: 1.45,
-  },
-  authSplitGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
     gap: 18,
     alignItems: 'stretch',
+    flex: 1
   },
-  crimsonLoginCard: {
-    background:
-      'linear-gradient(165deg, rgba(136, 19, 55, 0.88), rgba(112, 26, 117, 0.86))',
-    border: '1px solid rgba(255, 115, 175, 0.38)',
-    padding: 28,
-    borderRadius: 16,
-    boxShadow: '0 16px 34px rgba(0, 0, 0, 0.34)',
+  leftShowcaseArea: {
+    flex: '2 1 540px',
     display: 'flex',
     flexDirection: 'column',
-    justifyContent: 'center',
+    gap: 16
   },
-  loginCardHeading: {
-    margin: '0 0 6px',
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#fff',
+  rightLoginArea: {
+    flex: '1 1 300px',
+    display: 'flex'
   },
-  loginCardSub: {
-    color: '#ffd1e6',
-    fontSize: 14,
-    margin: '0 0 20px',
-    lineHeight: 1.45,
-  },
-  crimsonInput: {
-    padding: '11px 13px',
-    borderRadius: 8,
-    border: '1px solid rgba(255, 165, 205, 0.45)',
-    backgroundColor: 'rgba(36, 4, 18, 0.52)',
-    color: '#fff',
-    fontSize: 14,
-    outline: 'none',
-  },
-  magentaSubmitBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    background: 'linear-gradient(90deg, #e11d48 0%, #db2777 55%, #c026d3 100%)',
-    color: '#fff',
-    border: '1px solid rgba(255, 190, 220, 0.45)',
-    padding: '11px 14px',
-    borderRadius: 8,
-    cursor: 'pointer',
-    fontWeight: 700,
-    fontSize: 14,
-    boxShadow: '0 8px 20px rgba(219, 39, 119, 0.4)',
-  },
-  roseGoogleBtn: {
-    width: '100%',
-    marginTop: 10,
-    padding: '9px 14px',
-    borderRadius: 8,
-    border: '1px solid rgba(255, 175, 210, 0.45)',
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    color: '#fff',
-    cursor: 'pointer',
-    fontWeight: 700,
-    fontSize: 14,
-  },
-  showcasePanel: {
-    background:
-      'linear-gradient(160deg, rgba(159, 18, 57, 0.66), rgba(134, 25, 143, 0.64))',
-    border: '1px solid rgba(255, 120, 180, 0.35)',
+  showcaseBox: {
+    backgroundColor: '#ffffff',
+    border: '1px solid #fbcfe8',
     borderRadius: 16,
-    padding: 22,
+    padding: 18,
     display: 'flex',
     flexDirection: 'column',
-    justifyContent: 'space-between',
-    gap: 14,
-    boxShadow: '0 16px 34px rgba(0, 0, 0, 0.3)',
+    gap: 12
   },
-  showcaseHeader: {
+  showcaseTopBar: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
+    justifyContent: 'space-between'
   },
-  showcaseTag: {
+  showcaseLabel: {
     fontSize: 12,
     fontWeight: 800,
-    letterSpacing: '0.06em',
     textTransform: 'uppercase',
-    color: '#ff9ec7',
+    letterSpacing: '0.06em',
+    color: '#be185d'
   },
-  featureDots: {
+  showcaseDots: {
     display: 'flex',
     alignItems: 'center',
-    gap: 6,
+    gap: 6
   },
-  featureDotBtn: {
+  showcaseDotBtn: {
     height: 9,
     borderRadius: 999,
     border: 'none',
     cursor: 'pointer',
     padding: 0,
-    transition: 'all 0.25s ease',
+    transition: 'all 0.25s ease'
   },
-  animatedFeatureStage: {
-    background:
-      'linear-gradient(135deg, rgba(225, 29, 72, 0.46), rgba(192, 38, 211, 0.44))',
-    border: '1px solid rgba(255, 165, 205, 0.45)',
-    borderRadius: 14,
-    padding: 18,
-    boxShadow: '0 10px 24px rgba(255, 42, 133, 0.22)',
-  },
-  animatedIconBadge: {
-    width: 44,
-    height: 44,
+  showcaseVisualBox: {
+    height: 164,
     borderRadius: 12,
-    background: 'linear-gradient(135deg, #f43f5e, #d946ef)',
-    display: 'inline-flex',
+    backgroundColor: '#ffffff',
+    backgroundImage: 'radial-gradient(#f9a8d4 1px, transparent 1px)',
+    backgroundSize: '16px 16px',
+    border: '1px solid #fce7f3',
+    display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
-    boxShadow: '0 6px 16px rgba(217, 70, 239, 0.45)',
+    padding: 12,
+    overflow: 'hidden',
+    position: 'relative'
   },
-  featureStageBadge: {
+  demoBoardCanvas: {
+    width: '100%',
+    height: '100%',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+    position: 'relative'
+  },
+  demoNoteYellow: {
+    width: 155,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#fef9c3',
+    border: '1px solid #fde047',
+    boxShadow: '0 6px 14px rgba(0,0,0,0.07)',
+    position: 'relative'
+  },
+  demoNotePink: {
+    width: 155,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#fce7f3',
+    border: '1px solid #f9a8d4',
+    boxShadow: '0 6px 14px rgba(219, 39, 119, 0.1)'
+  },
+  demoNoteHeader: {
+    fontSize: 11,
+    fontWeight: 800,
+    color: '#831843',
+    marginBottom: 4
+  },
+  demoNoteBody: {
+    fontSize: 11.5,
+    color: '#374151',
+    whiteSpace: 'pre-line',
+    lineHeight: 1.4
+  },
+  demoCursorTag: {
+    position: 'absolute',
+    right: -8,
+    bottom: -10,
+    width: 22,
+    height: 22,
+    borderRadius: '50%',
+    backgroundColor: '#e11d48',
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 800,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 3px 8px rgba(225, 29, 72, 0.35)'
+  },
+  demoZoomStage: {
+    width: '100%',
+    height: '100%',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  demoZoomCard: {
+    backgroundColor: '#fff1f5',
+    border: '1.5px solid #f472b6',
+    borderRadius: 12,
+    padding: '10px 20px',
+    textAlign: 'center',
+    boxShadow: '0 6px 16px rgba(244, 114, 182, 0.15)'
+  },
+  demoZoomBadge: {
+    display: 'inline-block',
     fontSize: 11,
     fontWeight: 700,
-    color: '#ffd1e6',
-    marginBottom: 4,
+    color: '#be185d',
+    backgroundColor: '#ffffff',
+    border: '1px solid #fbcfe8',
+    borderRadius: 999,
+    padding: '2px 10px',
+    marginBottom: 6
   },
-  featureStageTitle: {
-    margin: '0 0 6px',
-    fontSize: 18,
+  demoFontSample: {
     fontWeight: 800,
-    color: '#fff',
+    color: '#9d174d',
+    minHeight: 36,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
   },
-  featureStageDesc: {
-    margin: '0 0 12px',
+  demoZoomCaption: {
+    fontSize: 11.5,
+    color: '#6b7280',
+    marginTop: 4
+  },
+  demoDeviceStage: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+    width: '100%'
+  },
+  demoDeviceBox: {
+    width: 78,
+    height: 78,
+    borderRadius: 14,
+    backgroundColor: '#fdf2f8',
+    border: '1px solid #fbcfe8',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5
+  },
+  demoDeviceLabel: {
+    fontSize: 11.5,
+    fontWeight: 700,
+    color: '#831843'
+  },
+  demoSyncBridge: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 6
+  },
+  demoSyncTrack: {
+    width: 52,
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: '#fce7f3',
+    position: 'relative',
+    overflow: 'hidden'
+  },
+  demoSyncPulse: {
+    width: 14,
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: '#e11d48'
+  },
+  demoOfflineTag: {
+    fontSize: 11,
+    fontWeight: 700,
+    color: '#be185d',
+    backgroundColor: '#fff1f5',
+    padding: '2px 8px',
+    borderRadius: 999,
+    border: '1px solid #fbcfe8'
+  },
+  slideTextBlock: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 3
+  },
+  slideTitle: {
+    margin: 0,
+    fontSize: 16.5,
+    fontWeight: 800,
+    color: '#1f2937'
+  },
+  slideDesc: {
+    margin: 0,
     fontSize: 13.5,
-    lineHeight: 1.5,
-    color: '#ffe8f2',
+    color: '#4b5563',
+    lineHeight: 1.45
   },
-  progressTrack: {
+  slideTrack: {
     width: '100%',
     height: 4,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    overflow: 'hidden',
+    backgroundColor: '#fce7f3',
+    overflow: 'hidden'
   },
-  progressFill: {
+  slideBarFill: {
     height: '100%',
-    background: 'linear-gradient(90deg, #fda4af, #ff2a85, #f0abfc)',
+    background: 'linear-gradient(90deg, #fb7185, #ec4899)'
   },
-  descriptionCard: {
-    backgroundColor: 'rgba(36, 4, 18, 0.44)',
-    border: '1px solid rgba(255, 150, 195, 0.26)',
-    borderRadius: 12,
-    padding: 14,
+  aboutBox: {
+    backgroundColor: '#ffffff',
+    border: '1px solid #fbcfe8',
+    borderRadius: 16,
+    padding: '16px 18px'
   },
-  descriptionTitle: {
-    fontSize: 13,
+  aboutTitle: {
+    margin: '0 0 6px',
+    fontSize: 15,
     fontWeight: 800,
-    color: '#ff9ec7',
-    marginBottom: 4,
+    color: '#be185d'
   },
-  descriptionBody: {
-    margin: '0 0 10px',
-    fontSize: 13,
-    lineHeight: 1.48,
-    color: '#ffe4ef',
+  aboutText: {
+    margin: 0,
+    fontSize: 14,
+    lineHeight: 1.55,
+    color: '#374151'
   },
-  miniCapabilityChips: {
+  loginBox: {
+    width: '100%',
+    backgroundColor: '#ffffff',
+    border: '1px solid #fbcfe8',
+    borderRadius: 16,
+    padding: 24,
     display: 'flex',
-    flexWrap: 'wrap',
-    gap: 8,
+    flexDirection: 'column',
+    justifyContent: 'center'
   },
-  miniChip: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 5,
-    fontSize: 11.5,
+  loginTitle: {
+    margin: '0 0 6px',
+    fontSize: 22,
+    fontWeight: 800,
+    color: '#9d174d'
+  },
+  loginSub: {
+    margin: '0 0 18px',
+    fontSize: 13.5,
+    color: '#6b7280',
+    lineHeight: 1.45
+  },
+  cleanInput: {
+    padding: '11px 13px',
+    borderRadius: 9,
+    border: '1px solid #f9a8d4',
+    backgroundColor: '#ffffff',
+    color: '#111827',
+    fontSize: 14,
+    outline: 'none'
+  },
+  pinkSubmitBtn: {
+    background: 'linear-gradient(95deg, #f43f5e 0%, #ec4899 100%)',
+    color: '#ffffff',
+    border: 'none',
+    padding: '11px 14px',
+    borderRadius: 9,
+    cursor: 'pointer',
     fontWeight: 700,
-    color: '#fff',
-    backgroundColor: 'rgba(219, 39, 119, 0.38)',
-    border: '1px solid rgba(255, 165, 205, 0.35)',
-    padding: '4px 9px',
-    borderRadius: 999,
+    fontSize: 14
   },
-  developerFooter: {
+  pinkGoogleBtn: {
+    width: '100%',
+    marginTop: 10,
+    padding: '9px 14px',
+    borderRadius: 9,
+    border: '1px solid #fbcfe8',
+    backgroundColor: '#ffffff',
+    color: '#9d174d',
+    cursor: 'pointer',
+    fontWeight: 700,
+    fontSize: 14
+  },
+  footerBar: {
     textAlign: 'center',
     fontSize: 12.5,
     fontWeight: 600,
-    color: '#ffc2dc',
-    padding: '6px 12px',
-    borderRadius: 10,
-    backgroundColor: 'rgba(36, 4, 18, 0.45)',
-    border: '1px solid rgba(255, 140, 190, 0.25)',
+    color: '#9d174d',
+    padding: '10px 12px',
+    borderTop: '1px solid #fce7f3',
+    backgroundColor: '#ffffff'
   },
   input: {
     padding: '10px 12px',
     borderRadius: 6,
     border: '1px solid #d1d5db',
-    fontSize: 14,
+    fontSize: 14
   },
   primaryBtn: {
     display: 'inline-flex',
@@ -4635,7 +4167,7 @@ const styles = {
     cursor: 'pointer',
     fontWeight: 600,
     fontSize: 13,
-    flexShrink: 0,
+    flexShrink: 0
   },
   iconOnlyBtn: {
     display: 'inline-flex',
@@ -4648,7 +4180,7 @@ const styles = {
     border: '1px solid #d1d5db',
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0,
+    flexShrink: 0
   },
   activeIconOnlyBtn: {
     display: 'inline-flex',
@@ -4661,7 +4193,7 @@ const styles = {
     border: '1px solid #111827',
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0,
+    flexShrink: 0
   },
   primaryIconOnlyBtn: {
     display: 'inline-flex',
@@ -4674,7 +4206,7 @@ const styles = {
     border: 'none',
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0,
+    flexShrink: 0
   },
   archiveIconOnlyBtn: {
     display: 'inline-flex',
@@ -4687,7 +4219,7 @@ const styles = {
     border: '1px solid #fecaca',
     borderRadius: 6,
     cursor: 'pointer',
-    flexShrink: 0,
+    flexShrink: 0
   },
   disabledIconOnlyBtn: {
     display: 'inline-flex',
@@ -4700,7 +4232,7 @@ const styles = {
     border: '1px solid #e5e7eb',
     borderRadius: 6,
     cursor: 'not-allowed',
-    flexShrink: 0,
+    flexShrink: 0
   },
   rgbPlusBtn: {
     display: 'inline-flex',
@@ -4714,7 +4246,7 @@ const styles = {
     color: '#111827',
     cursor: 'pointer',
     padding: 0,
-    flexShrink: 0,
+    flexShrink: 0
   },
   googleBtn: {
     width: '100%',
@@ -4725,12 +4257,12 @@ const styles = {
     backgroundColor: '#fff',
     cursor: 'pointer',
     fontWeight: 600,
-    fontSize: 14,
+    fontSize: 14
   },
   tabStrip: {
     display: 'flex',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'stretch',
     padding: '6px 12px 0',
     backgroundColor: '#111827',
     color: '#fff',
@@ -4738,15 +4270,18 @@ const styles = {
     flexShrink: 0,
     position: 'relative',
     zIndex: 40,
+    width: '100%',
+    boxSizing: 'border-box'
   },
   tabScrollArea: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'stretch',
     gap: 4,
     overflowX: 'auto',
     touchAction: 'pan-x',
     WebkitOverflowScrolling: 'touch',
     flex: 1,
+    width: '100%'
   },
   tab: {
     display: 'flex',
@@ -4761,13 +4296,13 @@ const styles = {
     fontSize: 13,
     whiteSpace: 'nowrap',
     userSelect: 'none',
-    touchAction: 'pan-x',
+    touchAction: 'pan-x'
   },
   activeTab: {
     display: 'flex',
     alignItems: 'center',
     gap: 6,
-    background: '#f3f4f6',
+    background: '#ffffff',
     color: '#111827',
     border: 'none',
     padding: '7px 12px',
@@ -4777,7 +4312,7 @@ const styles = {
     fontWeight: 600,
     whiteSpace: 'nowrap',
     userSelect: 'none',
-    touchAction: 'pan-x',
+    touchAction: 'pan-x'
   },
   groupPill: {
     padding: '4px 10px',
@@ -4788,6 +4323,7 @@ const styles = {
     cursor: 'pointer',
     marginRight: 2,
     whiteSpace: 'nowrap',
+    alignSelf: 'center'
   },
   renameInput: {
     width: 90,
@@ -4795,7 +4331,7 @@ const styles = {
     padding: '1px 4px',
     borderRadius: 4,
     border: '1px solid #2563eb',
-    outline: 'none',
+    outline: 'none'
   },
   addTabBtn: {
     display: 'flex',
@@ -4804,10 +4340,11 @@ const styles = {
     background: '#374151',
     color: '#fff',
     border: 'none',
-    padding: 6,
+    padding: '6px 10px',
     borderRadius: 6,
     cursor: 'pointer',
     flexShrink: 0,
+    alignSelf: 'center'
   },
   dropdownMenu: {
     position: 'fixed',
@@ -4818,7 +4355,7 @@ const styles = {
     zIndex: 999,
     minWidth: 175,
     overflow: 'hidden',
-    border: '1px solid #d1d5db',
+    border: '1px solid #d1d5db'
   },
   settingsPopover: {
     position: 'absolute',
@@ -4831,7 +4368,7 @@ const styles = {
     boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
     zIndex: 120,
     width: 240,
-    border: '1px solid #e5e7eb',
+    border: '1px solid #e5e7eb'
   },
   moreSettingsPopover: {
     position: 'fixed',
@@ -4844,7 +4381,7 @@ const styles = {
     boxShadow: '0 10px 25px rgba(0,0,0,0.22)',
     zIndex: 250,
     width: 230,
-    border: '1px solid #d1d5db',
+    border: '1px solid #d1d5db'
   },
   contextMenu: {
     position: 'fixed',
@@ -4855,7 +4392,7 @@ const styles = {
     zIndex: 100,
     minWidth: 185,
     overflow: 'hidden',
-    border: '1px solid #e5e7eb',
+    border: '1px solid #e5e7eb'
   },
   menuItem: {
     display: 'flex',
@@ -4864,7 +4401,7 @@ const styles = {
     padding: '10px 14px',
     fontSize: 13,
     cursor: 'pointer',
-    backgroundColor: '#fff',
+    backgroundColor: '#fff'
   },
   modalBackdrop: {
     position: 'fixed',
@@ -4873,7 +4410,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 200,
+    zIndex: 200
   },
   modalCard: {
     backgroundColor: '#fff',
@@ -4881,7 +4418,7 @@ const styles = {
     borderRadius: 12,
     maxWidth: 380,
     width: '90%',
-    boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
+    boxShadow: '0 10px 25px rgba(0,0,0,0.2)'
   },
   cancelBtn: {
     padding: '8px 14px',
@@ -4889,7 +4426,7 @@ const styles = {
     border: '1px solid #d1d5db',
     backgroundColor: '#fff',
     cursor: 'pointer',
-    fontWeight: 600,
+    fontWeight: 600
   },
   confirmDeleteBtn: {
     padding: '8px 14px',
@@ -4898,7 +4435,7 @@ const styles = {
     backgroundColor: '#dc2626',
     color: '#fff',
     cursor: 'pointer',
-    fontWeight: 600,
+    fontWeight: 600
   },
   iconTopBtn: {
     background: 'transparent',
@@ -4907,7 +4444,7 @@ const styles = {
     padding: '6px 8px',
     borderRadius: 6,
     cursor: 'pointer',
-    marginBottom: 4,
+    marginBottom: 4
   },
   logoutBtn: {
     background: 'transparent',
@@ -4916,7 +4453,7 @@ const styles = {
     padding: '6px 8px',
     borderRadius: 6,
     cursor: 'pointer',
-    marginBottom: 4,
+    marginBottom: 4
   },
   fixedBoardToolbar: {
     display: 'flex',
@@ -4930,7 +4467,7 @@ const styles = {
     borderBottom: '1px solid #e5e7eb',
     gap: 8,
     flexShrink: 0,
-    overflow: 'hidden',
+    overflow: 'hidden'
   },
   fixedToolbarLeft: {
     display: 'flex',
@@ -4940,13 +4477,13 @@ const styles = {
     minWidth: 0,
     overflowX: 'auto',
     whiteSpace: 'nowrap',
-    scrollbarWidth: 'none',
+    scrollbarWidth: 'none'
   },
   fixedToolbarRight: {
     display: 'flex',
     alignItems: 'center',
     gap: 5,
-    flexShrink: 0,
+    flexShrink: 0
   },
   lastSavedBadge: {
     fontSize: 11,
@@ -4959,7 +4496,7 @@ const styles = {
     whiteSpace: 'nowrap',
     minWidth: 118,
     textAlign: 'center',
-    flexShrink: 0,
+    flexShrink: 0
   },
   toolbar: {
     display: 'flex',
@@ -4974,14 +4511,14 @@ const styles = {
     padding: '0 14px',
     backgroundColor: '#fff',
     borderBottom: '1px solid #e5e7eb',
-    flexShrink: 0,
+    flexShrink: 0
   },
   controlsGroup: {
     display: 'flex',
     flexWrap: 'nowrap',
     alignItems: 'center',
     gap: 10,
-    flexShrink: 0,
+    flexShrink: 0
   },
   toolBtn: {
     display: 'inline-flex',
@@ -4996,7 +4533,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 500,
     whiteSpace: 'nowrap',
-    flexShrink: 0,
+    flexShrink: 0
   },
   activeToolBtn: {
     display: 'inline-flex',
@@ -5011,7 +4548,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 600,
     whiteSpace: 'nowrap',
-    flexShrink: 0,
+    flexShrink: 0
   },
   disabledBtn: {
     display: 'inline-flex',
@@ -5025,7 +4562,7 @@ const styles = {
     cursor: 'not-allowed',
     fontSize: 13,
     whiteSpace: 'nowrap',
-    flexShrink: 0,
+    flexShrink: 0
   },
   controlLabel: {
     display: 'inline-flex',
@@ -5034,7 +4571,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 500,
     whiteSpace: 'nowrap',
-    flexShrink: 0,
+    flexShrink: 0
   },
   colorDot: {
     width: 18,
@@ -5042,7 +4579,7 @@ const styles = {
     borderRadius: '50%',
     cursor: 'pointer',
     display: 'inline-block',
-    flexShrink: 0,
+    flexShrink: 0
   },
   archiveBtn: {
     display: 'inline-flex',
@@ -5057,7 +4594,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 600,
     whiteSpace: 'nowrap',
-    flexShrink: 0,
+    flexShrink: 0
   },
   canvas: {
     position: 'relative',
@@ -5065,8 +4602,9 @@ const styles = {
     overflow: 'auto',
     overscrollBehavior: 'none',
     touchAction: 'none',
+    backgroundColor: '#ffffff',
     backgroundImage: 'radial-gradient(#d1d5db 1px, transparent 1px)',
-    backgroundSize: '20px 20px',
+    backgroundSize: '20px 20px'
   },
   stickyNote: {
     position: 'absolute',
@@ -5075,7 +4613,7 @@ const styles = {
     borderRadius: 8,
     boxShadow: '0 6px 14px rgba(0,0,0,0.12)',
     overflow: 'hidden',
-    willChange: 'transform',
+    willChange: 'transform'
   },
   dragHandle: {
     display: 'flex',
@@ -5087,7 +4625,7 @@ const styles = {
     fontSize: 12,
     fontWeight: 700,
     userSelect: 'none',
-    touchAction: 'none',
+    touchAction: 'none'
   },
   noteTitleText: {
     cursor: 'text',
@@ -5095,7 +4633,7 @@ const styles = {
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     padding: '1px 4px',
-    borderRadius: 4,
+    borderRadius: 4
   },
   noteTitleInput: {
     width: '100%',
@@ -5107,7 +4645,7 @@ const styles = {
     border: '1px solid #2563eb',
     backgroundColor: '#fff',
     color: '#111827',
-    outline: 'none',
+    outline: 'none'
   },
   noteRichEditor: {
     flex: 1,
@@ -5123,7 +4661,7 @@ const styles = {
     boxSizing: 'border-box',
     touchAction: 'pan-y',
     whiteSpace: 'pre-wrap',
-    wordBreak: 'break-word',
+    wordBreak: 'break-word'
   },
   resizeRightEdge: {
     position: 'absolute',
@@ -5132,7 +4670,7 @@ const styles = {
     width: 16,
     height: '100%',
     cursor: 'ew-resize',
-    touchAction: 'none',
+    touchAction: 'none'
   },
   resizeBottomEdge: {
     position: 'absolute',
@@ -5141,7 +4679,7 @@ const styles = {
     width: '100%',
     height: 16,
     cursor: 'ns-resize',
-    touchAction: 'none',
+    touchAction: 'none'
   },
   resizeCornerHandle: {
     position: 'absolute',
@@ -5151,28 +4689,27 @@ const styles = {
     height: 24,
     cursor: 'nwse-resize',
     touchAction: 'none',
-    background:
-      'linear-gradient(135deg, transparent 50%, rgba(0,0,0,0.28) 50%)',
+    background: 'linear-gradient(135deg, transparent 50%, rgba(0,0,0,0.28) 50%)'
   },
   table: {
     borderCollapse: 'collapse',
     width: '100%',
     tableLayout: 'fixed',
     backgroundColor: '#fff',
-    boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
+    boxShadow: '0 2px 6px rgba(0,0,0,0.06)'
   },
   cornerCell: {
     border: '1px solid #d1d5db',
     padding: 8,
     backgroundColor: '#e5e7eb',
     fontSize: 13,
-    width: 140,
+    width: 140
   },
   headerCell: {
     border: '1px solid #d1d5db',
     padding: 4,
     backgroundColor: '#f9fafb',
-    verticalAlign: 'top',
+    verticalAlign: 'top'
   },
   headerInput: {
     width: '100%',
@@ -5185,12 +4722,12 @@ const styles = {
     whiteSpace: 'pre-wrap',
     wordWrap: 'break-word',
     fontFamily: 'inherit',
-    boxSizing: 'border-box',
+    boxSizing: 'border-box'
   },
   dataCell: {
     border: '1px solid #d1d5db',
     padding: 4,
-    verticalAlign: 'top',
+    verticalAlign: 'top'
   },
   cellInput: {
     width: '100%',
@@ -5201,13 +4738,13 @@ const styles = {
     whiteSpace: 'pre-wrap',
     wordWrap: 'break-word',
     fontFamily: 'inherit',
-    boxSizing: 'border-box',
+    boxSizing: 'border-box'
   },
   archiveCard: {
     backgroundColor: '#fff',
     padding: 16,
     borderRadius: 8,
-    boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
+    boxShadow: '0 2px 6px rgba(0,0,0,0.06)'
   },
   historyBox: {
     backgroundColor: '#f9fafb',
@@ -5216,7 +4753,7 @@ const styles = {
     maxHeight: 110,
     overflowY: 'auto',
     marginBottom: 10,
-    border: '1px solid #e5e7eb',
+    border: '1px solid #e5e7eb'
   },
   restoreBtn: {
     display: 'inline-flex',
@@ -5229,6 +4766,6 @@ const styles = {
     borderRadius: 6,
     cursor: 'pointer',
     fontSize: 12,
-    fontWeight: 600,
-  },
+    fontWeight: 600
+  }
 };
