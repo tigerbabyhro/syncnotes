@@ -4,10 +4,23 @@ import {
   Plus, Minus, Archive, LayoutGrid, StickyNote, LogOut, Trash2, RotateCcw,
   Clock, Undo2, Redo2, PenTool, MousePointer, FolderPlus, GripVertical,
   Settings, WifiOff, Layers, Bold, Italic, Underline, ChevronDown,
-  Cloud, Smartphone, Monitor, Zap
+  Cloud, Smartphone, Monitor, Zap, ArrowDown, ArrowUp
 } from 'lucide-react';
 
 const uid = () => Math.random().toString(36).slice(2, 10);
+const INSTANCE_ID_KEY = 'syncnotes_instance_id';
+const getInstanceId = () => {
+  try {
+    let id = sessionStorage.getItem(INSTANCE_ID_KEY);
+    if (!id) {
+      id = `inst-${uid()}-${Date.now().toString(36)}`;
+      sessionStorage.setItem(INSTANCE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'inst-fallback';
+  }
+};
 
 const defaultBoardData = () => ({ notes: [], strokes: [], images: [] });
 
@@ -210,7 +223,11 @@ const translateStroke = (stroke, dx, dy) => {
 };
 
 export default function App() {
+  const instanceIdRef = useRef(getInstanceId());
+  const localSignedOutRef = useRef(false);
+
   const [session, setSession] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
@@ -219,6 +236,13 @@ export default function App() {
   const [resetEmail, setResetEmail] = useState('');
   const [resetStatus, setResetStatus] = useState('');
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+
+  const [scrollNav, setScrollNav] = useState({
+    hasOverflow: false,
+    isAtBottom: false,
+    isScrolled: false,
+    isManyPages: false
+  });
 
   const leftNoteText = useSlowTypewriter(LEFT_NOTE_PHRASE);
   const rightNoteText = useSlowTypewriter(RIGHT_NOTE_PHRASE);
@@ -246,10 +270,91 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const DESIGN_WIDTH = 1280;
-  const uiScale = viewportSize.width / DESIGN_WIDTH;
-  const isSkinnyWindow = viewportSize.width <= 860;
+  useEffect(() => {
+    if (session) return;
+
+    const updateScrollMetrics = () => {
+      const winH = window.innerHeight || 720;
+      const docH = Math.max(
+        document.documentElement?.scrollHeight || 0,
+        document.body?.scrollHeight || 0
+      );
+      const y = window.scrollY || window.pageYOffset || document.documentElement?.scrollTop || 0;
+      const maxScroll = Math.max(0, docH - winH);
+      const hasOverflow = maxScroll > 14;
+      const isAtBottom = hasOverflow && y >= maxScroll - 18;
+      const isScrolled = y > 24;
+      const isManyPages = docH > winH * 2.2;
+
+      setScrollNav({ hasOverflow, isAtBottom, isScrolled, isManyPages });
+    };
+
+    const onWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      const docH = Math.max(
+        document.documentElement?.scrollHeight || 0,
+        document.body?.scrollHeight || 0
+      );
+      const winH = window.innerHeight || 720;
+      if (docH > winH + 4) {
+        const beforeY = window.scrollY || window.pageYOffset || 0;
+        requestAnimationFrame(() => {
+          const afterY = window.scrollY || window.pageYOffset || 0;
+          if (afterY === beforeY && Math.abs(e.deltaY) > 0) {
+            window.scrollBy({ top: e.deltaY, left: 0, behavior: 'auto' });
+          }
+          updateScrollMetrics();
+        });
+      }
+    };
+
+    updateScrollMetrics();
+    const t1 = setTimeout(updateScrollMetrics, 150);
+    const t2 = setTimeout(updateScrollMetrics, 600);
+
+    window.addEventListener('scroll', updateScrollMetrics, { passive: true });
+    window.addEventListener('resize', updateScrollMetrics, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: true });
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener('scroll', updateScrollMetrics);
+      window.removeEventListener('resize', updateScrollMetrics);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, [session, viewportSize, activeSlideIdx, showResetPrompt, isSignUp]);
+
+  const handleScrollDownClick = () => {
+    const winH = window.innerHeight || 720;
+    const docH = Math.max(
+      document.documentElement?.scrollHeight || 0,
+      document.body?.scrollHeight || 0
+    );
+    const maxScroll = Math.max(0, docH - winH);
+    const curY = window.scrollY || window.pageYOffset || 0;
+
+    if (scrollNav.isManyPages) {
+      const target = Math.min(maxScroll, curY + Math.round(winH * 0.85));
+      window.scrollTo({ top: target, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: maxScroll, behavior: 'smooth' });
+    }
+  };
+
+  const handleScrollUpClick = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const isMobile = viewportSize.width <= 640;
+  const isSkinnyWindow = viewportSize.width <= 960;
+  const showSideNotes = viewportSize.width >= 540;
   const isCompactToolbar = viewportSize.width <= 900;
+
+  const sideScale = Math.min(1, Math.max(0.72, viewportSize.width / 1180));
+  const sideNoteFontSize = Math.max(9.5, Math.round(11 * sideScale));
+  const sideNoteWidth = Math.round(190 * sideScale);
+  const sideNoteMinHeight = Math.round(86 * sideScale);
 
   const [ws, setWs] = useState(() => {
     try {
@@ -319,6 +424,7 @@ export default function App() {
 
   const [keepKeyboard, setKeepKeyboard] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [globalSignOutBusy, setGlobalSignOutBusy] = useState(false);
   const lastFocusedInput = useRef(null);
   const noteTextareaRefs = useRef({});
   const rgbColorInputRef = useRef(null);
@@ -365,11 +471,97 @@ export default function App() {
     }
   }, []);
 
+  const readInstanceSession = () => {
+    try {
+      const raw = sessionStorage.getItem(`syncnotes_session_${instanceIdRef.current}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const writeInstanceSession = (nextSession) => {
+    try {
+      const key = `syncnotes_session_${instanceIdRef.current}`;
+      if (nextSession) {
+        sessionStorage.setItem(key, JSON.stringify(nextSession));
+      } else {
+        sessionStorage.removeItem(key);
+      }
+    } catch {}
+  };
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => subscription.unsubscribe();
+    let active = true;
+    const savedLocal = readInstanceSession();
+    if (savedLocal?.user) {
+      setSession(savedLocal);
+      sessionRef.current = savedLocal;
+      setAuthReady(true);
+    }
+
+    supabase.auth.getSession().then(({ data: { session: supaSession } }) => {
+      if (!active) return;
+      if (savedLocal?.user) {
+        setAuthReady(true);
+        return;
+      }
+      if (supaSession?.user && !localSignedOutRef.current) {
+        setSession(supaSession);
+        sessionRef.current = supaSession;
+        writeInstanceSession(supaSession);
+      }
+      setAuthReady(true);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, supaSession) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT') {
+        setSession(null);
+        sessionRef.current = null;
+        writeInstanceSession(null);
+        return;
+      }
+      if (supaSession?.user && !sessionRef.current?.user && !localSignedOutRef.current) {
+        setSession(supaSession);
+        sessionRef.current = supaSession;
+        writeInstanceSession(supaSession);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
+
+  const handleInstanceSignOut = async () => {
+    localSignedOutRef.current = true;
+    setSession(null);
+    sessionRef.current = null;
+    writeInstanceSession(null);
+    setShowSettings(false);
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {}
+  };
+
+  const handleSignOutAllAccounts = async () => {
+    setGlobalSignOutBusy(true);
+    localSignedOutRef.current = true;
+    try {
+      await supabase.auth.signOut({ scope: 'global' });
+    } catch {}
+    try {
+      Object.keys(sessionStorage).forEach((k) => {
+        if (k.startsWith('syncnotes_session_')) sessionStorage.removeItem(k);
+      });
+    } catch {}
+    setSession(null);
+    sessionRef.current = null;
+    setShowSettings(false);
+    setGlobalSignOutBusy(false);
+  };
 
   const recordSavedTimestamp = () => {
     const iso = new Date().toISOString();
@@ -2037,10 +2229,29 @@ export default function App() {
   const handleAuth = async (e) => {
     e.preventDefault();
     setAuthError('');
-    const { error } = isSignUp
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password });
-    if (error) setAuthError(error.message);
+    localSignedOutRef.current = false;
+    const cleanEmail = email.trim();
+    const { data, error } = isSignUp
+      ? await supabase.auth.signUp({ email: cleanEmail, password })
+      : await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+
+    if (error) {
+      setAuthError(error.message);
+      return;
+    }
+
+    const activeSession =
+      data?.session ||
+      (await supabase.auth.getSession())?.data?.session ||
+      (data?.user ? { user: data.user } : null);
+
+    if (activeSession?.user) {
+      setSession(activeSession);
+      sessionRef.current = activeSession;
+      writeInstanceSession(activeSession);
+    } else if (isSignUp) {
+      setAuthError('Check your email to confirm your account, or log in once confirmed.');
+    }
   };
 
   const handleForgotPasswordSubmit = async (e) => {
@@ -2061,9 +2272,18 @@ export default function App() {
     }
   };
 
+  if (!authReady && !session) {
+    return (
+      <div style={styles.fullScreenWhiteBackdrop}>
+        <div style={{ padding: 24, fontSize: 14, color: '#9d174d', fontWeight: 600 }}>
+          Loading syncnotes...
+        </div>
+      </div>
+    );
+  }
+
   if (!session) {
     const currentSlide = SHOWCASE_SLIDES[activeSlideIdx];
-    const stageMinHeight = Math.max(DESIGN_WIDTH * 0.62, viewportSize.height / uiScale);
 
     return (
       <div style={styles.fullScreenWhiteBackdrop}>
@@ -2071,42 +2291,70 @@ export default function App() {
           @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap');
 
           html, body, #root {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            max-width: 100%;
-            overflow-x: hidden;
-            box-sizing: border-box;
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            height: auto !important;
+            min-height: 100% !important;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            box-sizing: border-box !important;
+          }
+
+          .sn-scroll-circle-btn {
+            position: fixed;
+            right: 18px;
+            bottom: 18px;
+            z-index: 90;
+            width: 34px;
+            height: 34px;
+            border-radius: 999px;
+            border: 1px solid rgba(190, 24, 93, 0.24);
+            background-color: rgba(255, 255, 255, 0.86);
+            color: rgba(190, 24, 93, 0.72);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            backdrop-filter: blur(4px);
+            transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+          }
+          .sn-scroll-circle-btn:hover {
+            background-color: rgba(255, 241, 245, 0.96);
+            color: #be185d;
+            transform: translateY(-1px);
           }
 
           @keyframes snRobotStepA {
             0%, 22% { transform: translate(0px, 0px); }
-            25%, 47% { transform: translate(26px, 0px); }
-            50%, 72% { transform: translate(26px, -12px); }
-            75%, 97% { transform: translate(0px, -12px); }
+            25%, 47% { transform: translate(22px, 0px); }
+            50%, 72% { transform: translate(22px, -10px); }
+            75%, 97% { transform: translate(0px, -10px); }
             100% { transform: translate(0px, 0px); }
           }
           @keyframes snRobotStepB {
             0%, 22% { transform: translate(0px, 0px); }
-            25%, 47% { transform: translate(-22px, 0px); }
-            50%, 72% { transform: translate(-22px, 12px); }
-            75%, 97% { transform: translate(0px, 12px); }
+            25%, 47% { transform: translate(-18px, 0px); }
+            50%, 72% { transform: translate(-18px, 10px); }
+            75%, 97% { transform: translate(0px, 10px); }
             100% { transform: translate(0px, 0px); }
           }
           @keyframes snRobotCursor {
             0%, 22% { transform: translate(6px, 8px); }
-            25%, 47% { transform: translate(32px, 8px); }
-            50%, 72% { transform: translate(32px, -4px); }
-            75%, 97% { transform: translate(6px, -4px); }
+            25%, 47% { transform: translate(28px, 8px); }
+            50%, 72% { transform: translate(28px, -2px); }
+            75%, 97% { transform: translate(6px, -2px); }
             100% { transform: translate(6px, 8px); }
           }
           @keyframes snZoomBox {
-            0%, 100% { transform: scale(0.94); }
-            50% { transform: scale(1.06); }
+            0%, 100% { transform: scale(0.95); }
+            50% { transform: scale(1.05); }
           }
           @keyframes snSyncDot {
             0%, 100% { transform: translateX(0px); opacity: 0.5; }
-            50% { transform: translateX(36px); opacity: 1; }
+            50% { transform: translateX(34px); opacity: 1; }
           }
           @keyframes snSlideProgress {
             0% { width: 0%; }
@@ -2116,10 +2364,6 @@ export default function App() {
             0%, 100% { opacity: 1; }
             50% { opacity: 0; }
           }
-          @keyframes snRainbowHue {
-            0% { filter: hue-rotate(0deg); }
-            100% { filter: hue-rotate(360deg); }
-          }
 
           .sn-robot-a { animation: snRobotStepA 4.4s steps(1) infinite; }
           .sn-robot-b { animation: snRobotStepB 4.4s steps(1) infinite; }
@@ -2128,338 +2372,414 @@ export default function App() {
           .sn-sync-dot { animation: snSyncDot 2.2s ease-in-out infinite; }
           .sn-slide-bar { animation: snSlideProgress 4.4s linear infinite; }
           .sn-caret { animation: snBlinkCaret 0.9s steps(1) infinite; }
-          .sn-squiggle-rainbow { animation: snRainbowHue 5s linear infinite; }
         `}</style>
 
         <div
           style={{
             width: '100%',
-            overflow: 'hidden',
-            position: 'relative'
+            maxWidth: 1360,
+            margin: '0 auto',
+            backgroundColor: '#ffffff',
+            display: 'flex',
+            flexDirection: 'column',
+            padding: isMobile ? '12px 14px' : '16px 24px',
+            boxSizing: 'border-box',
+            gap: isMobile ? 14 : 18
           }}
         >
-          <div
+          <header
             style={{
-              width: `${DESIGN_WIDTH}px`,
-              minHeight: `${stageMinHeight}px`,
-              transform: `scale(${uiScale})`,
-              transformOrigin: 'top left',
-              backgroundColor: '#ffffff',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              padding: '16px 24px',
-              boxSizing: 'border-box',
-              gap: 18
+              ...styles.singleLayerHero,
+              flexDirection: isSkinnyWindow ? 'column' : 'row',
+              padding: isMobile ? '12px' : '18px 20px',
+              gap: isMobile ? 12 : 16
             }}
           >
-            <header style={styles.singleLayerHero}>
-              <div style={styles.dottedSideCanvas}>
-                <div style={{ ...styles.miniBoardNote, backgroundColor: '#fef08a' }}>
+            {showSideNotes && (
+              <div
+                style={{
+                  ...styles.dottedSideCanvas,
+                  width: sideNoteWidth,
+                  minHeight: sideNoteMinHeight
+                }}
+              >
+                <div
+                  style={{
+                    ...styles.miniBoardNote,
+                    backgroundColor: '#fef08a'
+                  }}
+                >
                   <div style={styles.miniBoardNoteBar}>
                     <span>⠿</span>
                     <span style={{ opacity: 0.7 }}>Note</span>
                   </div>
-                  <p style={styles.miniBoardNoteBody}>
+                  <p style={{ ...styles.miniBoardNoteBody, fontSize: sideNoteFontSize }}>
                     {leftNoteText}
                     <span className="sn-caret">|</span>
                   </p>
                 </div>
               </div>
+            )}
 
-              <div style={styles.centerHeroTitleWrap}>
-                <div style={styles.lightningRow}>
-                  <Zap size={44} color="#e11d48" fill="#fb7185" style={{ flexShrink: 0 }} />
-                  <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <h1 style={styles.lightningWordmark}>SyncNotes</h1>
-                    <svg
-                      className="sn-squiggle-rainbow"
-                      viewBox="0 0 420 14"
-                      preserveAspectRatio="none"
-                      style={{
-                        width: '100%',
-                        height: 12,
-                        marginTop: -4,
-                        overflow: 'visible'
-                      }}
-                    >
-                      <defs>
-                        <linearGradient id="snWheelGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                          <stop offset="0%" stopColor="#ef4444" />
-                          <stop offset="20%" stopColor="#f59e0b" />
-                          <stop offset="40%" stopColor="#10b981" />
-                          <stop offset="60%" stopColor="#3b82f6" />
-                          <stop offset="80%" stopColor="#8b5cf6" />
-                          <stop offset="100%" stopColor="#ec4899" />
-                        </linearGradient>
-                      </defs>
-                      <path
-                        d="M 2 7 Q 12 1, 22 7 T 42 7 T 62 7 T 82 7 T 102 7 T 122 7 T 142 7 T 162 7 T 182 7 T 202 7 T 222 7 T 242 7 T 262 7 T 282 7 T 302 7 T 322 7 T 342 7 T 362 7 T 382 7 T 402 7 T 418 7"
-                        fill="none"
-                        stroke="url(#snWheelGrad)"
-                        strokeWidth="3.2"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                    <span style={styles.heroTaglineCaps}>
-                      SYNCNOTES HELPS YOU TAKE NOTES WITH PURPOSE, PASSION, AND COMMITMENT!
-                    </span>
-                  </div>
-                  <Zap size={44} color="#db2777" fill="#f472b6" style={{ flexShrink: 0 }} />
+            <div style={styles.centerHeroTitleWrap}>
+              <div style={styles.lightningRow}>
+                <Zap
+                  size={isMobile ? 28 : 44}
+                  color="#ca8a04"
+                  fill="#eab308"
+                  style={{ flexShrink: 0 }}
+                />
+                <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', maxWidth: '100%' }}>
+                  <h1
+                    style={{
+                      ...styles.lightningWordmark,
+                      fontSize: isMobile ? 34 : 56
+                    }}
+                  >
+                    syncnotes
+                  </h1>
+                  <svg
+                    viewBox="0 0 420 14"
+                    preserveAspectRatio="none"
+                    style={{
+                      width: '100%',
+                      height: 12,
+                      marginTop: -4,
+                      overflow: 'visible'
+                    }}
+                  >
+                    <path
+                      d="M 2 7 Q 12 1, 22 7 T 42 7 T 62 7 T 82 7 T 102 7 T 122 7 T 142 7 T 162 7 T 182 7 T 202 7 T 222 7 T 242 7 T 262 7 T 282 7 T 302 7 T 322 7 T 342 7 T 362 7 T 382 7 T 402 7 T 418 7"
+                      fill="none"
+                      stroke="#991b1b"
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span
+                    style={{
+                      ...styles.heroTaglineCaps,
+                      fontSize: isMobile ? 9 : 10.5,
+                      whiteSpace: isMobile ? 'normal' : 'nowrap'
+                    }}
+                  >
+                    syncnotes helps you take notes with purpose, passion, and commitment!
+                  </span>
                 </div>
+                <Zap
+                  size={isMobile ? 28 : 44}
+                  color="#ca8a04"
+                  fill="#eab308"
+                  style={{ flexShrink: 0 }}
+                />
               </div>
+            </div>
 
-              <div style={styles.dottedSideCanvas}>
-                <div style={{ ...styles.miniBoardNote, backgroundColor: '#bbf7d0' }}>
+            {showSideNotes && (
+              <div
+                style={{
+                  ...styles.dottedSideCanvas,
+                  width: sideNoteWidth,
+                  minHeight: sideNoteMinHeight
+                }}
+              >
+                <div
+                  style={{
+                    ...styles.miniBoardNote,
+                    backgroundColor: '#bbf7d0'
+                  }}
+                >
                   <div style={styles.miniBoardNoteBar}>
                     <span>⠿</span>
                     <span style={{ opacity: 0.7 }}>Note</span>
                   </div>
-                  <p style={styles.miniBoardNoteBody}>
+                  <p style={{ ...styles.miniBoardNoteBody, fontSize: sideNoteFontSize }}>
                     {rightNoteText}
                     <span className="sn-caret">|</span>
                   </p>
                 </div>
               </div>
-            </header>
+            )}
+          </header>
 
-            <main
+          <main
+            style={{
+              ...styles.mainBodyRow,
+              flexDirection: isSkinnyWindow ? 'column' : 'row',
+              gap: isMobile ? 14 : 18
+            }}
+          >
+            <section
               style={{
-                ...styles.mainBodyRow,
-                flexDirection: isSkinnyWindow ? 'column' : 'row'
+                ...styles.leftColumn,
+                flex: isSkinnyWindow ? 'none' : '1.45 1 0',
+                width: '100%',
+                maxWidth: isSkinnyWindow ? '100%' : 730
               }}
             >
-              <section
-                style={{
-                  ...styles.leftColumn,
-                  flex: isSkinnyWindow ? 'none' : '1.45 1 0',
-                  maxWidth: isSkinnyWindow ? '100%' : 730
-                }}
-              >
-                <div style={{ ...styles.showcaseBox, padding: '14px 14px' }}>
-                  <div style={styles.showcaseTopBar}>
-                    <span style={styles.showcaseLabel}>What SyncNotes Does</span>
-                    <div style={styles.showcaseDots}>
-                      {SHOWCASE_SLIDES.map((s, idx) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => setActiveSlideIdx(idx)}
-                          aria-label={s.title}
-                          style={{
-                            ...styles.showcaseDotBtn,
-                            width: idx === activeSlideIdx ? 24 : 9,
-                            backgroundColor: idx === activeSlideIdx ? '#e11d48' : '#f9a8d4'
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  <div style={styles.showcaseWhiteDottedBox}>
-                    {currentSlide.id === 'notes' && (
-                      <div style={styles.robotBoardStage}>
-                        <div className="sn-robot-a" style={styles.robotBoardNoteYellow}>
-                          <div style={styles.miniBoardNoteBar}>
-                            <span>⠿</span>
-                            <span>Board</span>
-                          </div>
-                          <div style={styles.robotNoteText}>
-                            Grid snap &amp; drag{'\n'}Color-coded notes
-                          </div>
-                          <div className="sn-robot-cursor" style={styles.demoCursorTag}>↖</div>
-                        </div>
-                        <div className="sn-robot-b" style={styles.robotBoardNoteBlue}>
-                          <div style={styles.miniBoardNoteBar}>
-                            <span>⠿</span>
-                            <span>Canvas</span>
-                          </div>
-                          <div style={styles.robotNoteText}>
-                            Custom fonts, ink &amp; pins
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {currentSlide.id === 'zoom' && (
-                      <div style={styles.demoZoomStage}>
-                        <div className="sn-zoom-anim" style={styles.demoZoomCard}>
-                          <div style={styles.demoZoomBadge}>Zoom 25% ↔ 500%</div>
-                          <div style={styles.demoFontSample}>Aa Bb Cc</div>
-                          <div style={styles.demoZoomCaption}>
-                            Smooth pinch-to-zoom &amp; adjustable note/table font sizes
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {currentSlide.id === 'offline' && (
-                      <div style={styles.demoDeviceStage}>
-                        <div style={styles.demoDeviceBox}>
-                          <Monitor size={24} color="#be185d" />
-                          <span style={styles.demoDeviceLabel}>Desktop</span>
-                        </div>
-                        <div style={styles.demoSyncBridge}>
-                          <Cloud size={22} color="#e11d48" />
-                          <div style={styles.demoSyncTrack}>
-                            <div className="sn-sync-dot" style={styles.demoSyncPulse} />
-                          </div>
-                          <span style={styles.demoOfflineTag}>Offline Ready</span>
-                        </div>
-                        <div style={styles.demoDeviceBox}>
-                          <Smartphone size={22} color="#be185d" />
-                          <span style={styles.demoDeviceLabel}>Mobile</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={styles.slideTextBlock}>
-                    <h3 style={styles.slideTitle}>{currentSlide.title}</h3>
-                    <p style={styles.slideDesc}>{currentSlide.subtitle}</p>
-                  </div>
-
-                  <div style={styles.slideTrack}>
-                    <div key={activeSlideIdx} className="sn-slide-bar" style={styles.slideBarFill} />
-                  </div>
-                </div>
-
-                <div style={{ ...styles.aboutBox, padding: '14px 14px' }}>
-                  <h3 style={styles.aboutTitle}>About SyncNotes</h3>
-                  <p style={{ ...styles.aboutText, maxWidth: isSkinnyWindow ? '100%' : 520 }}>
-                    SyncNotes is a unified workspace for virtual sticky notes on a whiteboard. Capture ideas on customizable notes, sketch freehand ink, organize grids, and keep edit history with offline sync.
-                  </p>
-                </div>
-              </section>
-
-              <aside
-                style={{
-                  ...styles.rightColumn,
-                  flex: isSkinnyWindow ? 'none' : '1 1 0'
-                }}
-              >
-                <div style={styles.loginBox}>
-                  <h2 style={styles.loginTitle}>
-                    {isSignUp ? 'Create Account' : 'Sign In'}
-                  </h2>
-                  <p style={styles.loginSub}>
-                    {isSignUp
-                      ? 'Start syncing your boards and tables across devices.'
-                      : 'Access your saved boards, tables, and archive.'}
-                  </p>
-
-                  {!showResetPrompt ? (
-                    <>
-                      <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        <input
-                          type="email"
-                          placeholder="Email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          required
-                          style={styles.cleanInput}
-                        />
-                        <input
-                          type="password"
-                          placeholder="Password (min 6 chars)"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          required
-                          style={styles.cleanInput}
-                        />
-                        {!isSignUp && (
-                          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResetEmail(email);
-                                setResetStatus('');
-                                setShowResetPrompt(true);
-                              }}
-                              style={styles.forgotLinkBtn}
-                            >
-                              Forgot password?
-                            </button>
-                          </div>
-                        )}
-                        {authError && <div style={{ color: '#e11d48', fontSize: 13, fontWeight: 600 }}>{authError}</div>}
-                        <button type="submit" style={styles.pinkSubmitBtn}>
-                          {isSignUp ? 'Sign Up' : 'Log In'}
-                        </button>
-                      </form>
-
+              <div style={{ ...styles.showcaseBox, padding: isMobile ? 12 : 14 }}>
+                <div style={styles.showcaseTopBar}>
+                  <span style={styles.showcaseLabel}>What SyncNotes Does</span>
+                  <div style={styles.showcaseDots}>
+                    {SHOWCASE_SLIDES.map((s, idx) => (
                       <button
+                        key={s.id}
                         type="button"
-                        onClick={() =>
-                          supabase.auth.signInWithOAuth({
-                            provider: 'google',
-                            options: { redirectTo: window.location.origin }
-                          })
-                        }
-                        style={styles.pinkGoogleBtn}
+                        onClick={() => setActiveSlideIdx(idx)}
+                        aria-label={s.title}
+                        style={{
+                          ...styles.showcaseDotBtn,
+                          width: idx === activeSlideIdx ? 22 : 8,
+                          backgroundColor: idx === activeSlideIdx ? '#e11d48' : '#f9a8d4'
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ ...styles.showcaseWhiteDottedBox, height: isMobile ? 142 : 164 }}>
+                  {currentSlide.id === 'notes' && (
+                    <div style={{ ...styles.robotBoardStage, gap: isMobile ? 10 : 22 }}>
+                      <div
+                        className="sn-robot-a"
+                        style={{
+                          ...styles.robotBoardNoteYellow,
+                          width: isMobile ? 108 : 128,
+                          height: isMobile ? 84 : 92
+                        }}
                       >
-                        Continue with Google
-                      </button>
-                    </>
-                  ) : (
-                    <form onSubmit={handleForgotPasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: 700, color: '#9d174d' }}>
-                        Reset Password
+                        <div style={styles.miniBoardNoteBar}>
+                          <span>⠿</span>
+                          <span>Board</span>
+                        </div>
+                        <div style={styles.robotNoteText}>
+                          Grid snap &amp; drag{'\n'}Color-coded notes
+                        </div>
+                        <div className="sn-robot-cursor" style={styles.demoCursorTag}>↖</div>
                       </div>
-                      <p style={{ margin: 0, fontSize: 12.5, color: '#6b7280', lineHeight: 1.4 }}>
-                        Enter your account email and we will send a password reset link.
-                      </p>
+                      <div
+                        className="sn-robot-b"
+                        style={{
+                          ...styles.robotBoardNoteBlue,
+                          width: isMobile ? 108 : 128,
+                          height: isMobile ? 84 : 92
+                        }}
+                      >
+                        <div style={styles.miniBoardNoteBar}>
+                          <span>⠿</span>
+                          <span>Canvas</span>
+                        </div>
+                        <div style={styles.robotNoteText}>
+                          Custom fonts, ink &amp; pins
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {currentSlide.id === 'zoom' && (
+                    <div style={styles.demoZoomStage}>
+                      <div className="sn-zoom-anim" style={styles.demoZoomCard}>
+                        <div style={styles.demoZoomBadge}>Zoom 25% ↔ 500%</div>
+                        <div style={styles.demoFontSample}>Aa Bb Cc</div>
+                        <div style={styles.demoZoomCaption}>
+                          Smooth pinch-to-zoom &amp; adjustable note/table font sizes
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {currentSlide.id === 'offline' && (
+                    <div style={{ ...styles.demoDeviceStage, gap: isMobile ? 8 : 18 }}>
+                      <div style={{ ...styles.demoDeviceBox, width: isMobile ? 64 : 78, height: isMobile ? 64 : 78 }}>
+                        <Monitor size={isMobile ? 20 : 24} color="#be185d" />
+                        <span style={styles.demoDeviceLabel}>Desktop</span>
+                      </div>
+                      <div style={styles.demoSyncBridge}>
+                        <Cloud size={isMobile ? 18 : 22} color="#e11d48" />
+                        <div style={styles.demoSyncTrack}>
+                          <div className="sn-sync-dot" style={styles.demoSyncPulse} />
+                        </div>
+                        <span style={styles.demoOfflineTag}>Offline Ready</span>
+                      </div>
+                      <div style={{ ...styles.demoDeviceBox, width: isMobile ? 64 : 78, height: isMobile ? 64 : 78 }}>
+                        <Smartphone size={isMobile ? 20 : 22} color="#be185d" />
+                        <span style={styles.demoDeviceLabel}>Mobile</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div style={styles.slideTextBlock}>
+                  <h3 style={{ ...styles.slideTitle, fontSize: isMobile ? 15 : 16.5 }}>{currentSlide.title}</h3>
+                  <p style={{ ...styles.slideDesc, fontSize: isMobile ? 13 : 13.5 }}>{currentSlide.subtitle}</p>
+                </div>
+
+                <div style={styles.slideTrack}>
+                  <div key={activeSlideIdx} className="sn-slide-bar" style={styles.slideBarFill} />
+                </div>
+              </div>
+
+              <div style={{ ...styles.aboutBox, padding: isMobile ? 12 : 14 }}>
+                <h3 style={styles.aboutTitle}>About SyncNotes</h3>
+                <p style={{ ...styles.aboutText, width: '100%', maxWidth: '100%', fontSize: isMobile ? 13 : 14 }}>
+                  SyncNotes is a unified workspace for virtual sticky notes on a whiteboard. Capture ideas on customizable notes, sketch freehand ink, organize grids, and keep edit history with offline sync.
+                </p>
+              </div>
+            </section>
+
+            <aside
+              style={{
+                ...styles.rightColumn,
+                flex: isSkinnyWindow ? 'none' : '1 1 0',
+                width: '100%'
+              }}
+            >
+              <div style={{ ...styles.loginBox, padding: isMobile ? 16 : 24 }}>
+                <h2 style={{ ...styles.loginTitle, fontSize: isMobile ? 20 : 22 }}>
+                  {isSignUp ? 'Create Account' : 'Sign In'}
+                </h2>
+                <p style={styles.loginSub}>
+                  {isSignUp
+                    ? 'Start syncing your boards and tables across devices.'
+                    : 'Access your saved boards, tables, and archive.'}
+                </p>
+
+                {!showResetPrompt ? (
+                  <>
+                    <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                       <input
                         type="email"
-                        placeholder="Enter your email"
-                        value={resetEmail}
-                        onChange={(e) => setResetEmail(e.target.value)}
+                        placeholder="Email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
                         required
                         style={styles.cleanInput}
                       />
-                      {resetStatus && (
-                        <div style={{ fontSize: 12.5, fontWeight: 600, color: '#be185d' }}>
-                          {resetStatus}
+                      <input
+                        type="password"
+                        placeholder="Password (min 6 chars)"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                        style={styles.cleanInput}
+                      />
+                      {!isSignUp && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetEmail(email);
+                              setResetStatus('');
+                              setShowResetPrompt(true);
+                            }}
+                            style={styles.forgotLinkBtn}
+                          >
+                            Forgot password?
+                          </button>
                         </div>
                       )}
+                      {authError && <div style={{ color: '#e11d48', fontSize: 13, fontWeight: 600 }}>{authError}</div>}
                       <button type="submit" style={styles.pinkSubmitBtn}>
-                        Send Reset Email
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowResetPrompt(false);
-                          setResetStatus('');
-                        }}
-                        style={styles.pinkGoogleBtn}
-                      >
-                        Back to Sign In
+                        {isSignUp ? 'Sign Up' : 'Log In'}
                       </button>
                     </form>
-                  )}
 
-                  <p style={{ fontSize: 13, marginTop: 18, textAlign: 'center', color: '#6b7280' }}>
-                    {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
-                    <span
+                    <button
+                      type="button"
                       onClick={() => {
-                        setIsSignUp(!isSignUp);
-                        setShowResetPrompt(false);
-                        setAuthError('');
+                        localSignedOutRef.current = false;
+                        supabase.auth.signInWithOAuth({
+                          provider: 'google',
+                          options: { redirectTo: window.location.origin }
+                        });
                       }}
-                      style={{ color: '#db2777', cursor: 'pointer', fontWeight: 700 }}
+                      style={styles.pinkGoogleBtn}
                     >
-                      {isSignUp ? 'Log In' : 'Sign Up'}
-                    </span>
-                  </p>
-                </div>
-              </aside>
-            </main>
+                      Continue with Google
+                    </button>
+                  </>
+                ) : (
+                  <form onSubmit={handleForgotPasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: '#9d174d' }}>
+                      Reset Password
+                    </div>
+                    <p style={{ margin: 0, fontSize: 12.5, color: '#6b7280', lineHeight: 1.4 }}>
+                      Enter your account email and we will send a password reset link.
+                    </p>
+                    <input
+                      type="email"
+                      placeholder="Enter your email"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      required
+                      style={styles.cleanInput}
+                    />
+                    {resetStatus && (
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: '#be185d' }}>
+                        {resetStatus}
+                      </div>
+                    )}
+                    <button type="submit" style={styles.pinkSubmitBtn}>
+                      Send Reset Email
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowResetPrompt(false);
+                        setResetStatus('');
+                      }}
+                      style={styles.pinkGoogleBtn}
+                    >
+                      Back to Sign In
+                    </button>
+                  </form>
+                )}
 
-            <footer style={styles.footerBar}>
-              © A.G., developer
-            </footer>
-          </div>
+                <p style={{ fontSize: 13, marginTop: 16, textAlign: 'center', color: '#6b7280' }}>
+                  {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
+                  <span
+                    onClick={() => {
+                      setIsSignUp(!isSignUp);
+                      setShowResetPrompt(false);
+                      setAuthError('');
+                    }}
+                    style={{ color: '#db2777', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    {isSignUp ? 'Log In' : 'Sign Up'}
+                  </span>
+                </p>
+              </div>
+            </aside>
+          </main>
+
+          <footer style={styles.footerBar}>
+            © A.G., developer
+          </footer>
         </div>
+
+        {scrollNav.hasOverflow && !scrollNav.isAtBottom && (
+          <button
+            type="button"
+            onClick={handleScrollDownClick}
+            className="sn-scroll-circle-btn"
+            aria-label={scrollNav.isManyPages ? 'Scroll down one page' : 'Scroll to bottom'}
+            title={scrollNav.isManyPages ? 'Scroll down one page' : 'Scroll to bottom'}
+          >
+            <ArrowDown size={15} />
+          </button>
+        )}
+
+        {scrollNav.hasOverflow && scrollNav.isAtBottom && (
+          <button
+            type="button"
+            onClick={handleScrollUpClick}
+            className="sn-scroll-circle-btn"
+            aria-label="Scroll to top"
+            title="Scroll to top"
+          >
+            <ArrowUp size={15} />
+          </button>
+        )}
       </div>
     );
   }
@@ -2581,7 +2901,7 @@ export default function App() {
                     }}
                     style={{
                       ...(activeTabId === tab.id ? styles.activeTab : styles.tab),
-                      flex: '1 1 0',
+                      flex: isMobile ? '0 0 auto' : '1 1 0',
                       justifyContent: 'center',
                       borderBottom: grp ? `3px solid ${grp.color}` : '3px solid transparent',
                       transform: isDraggingThis ? `translateX(${tabDragVisual.offsetX}px)` : 'none',
@@ -2666,7 +2986,7 @@ export default function App() {
           <button onClick={() => setShowSettings(!showSettings)} style={styles.iconTopBtn} title="Settings">
             <Settings size={15} />
           </button>
-          <button onClick={() => supabase.auth.signOut()} style={styles.logoutBtn} title="Log out">
+          <button onClick={handleInstanceSignOut} style={styles.logoutBtn} title="Sign out of this window/session">
             <LogOut size={15} />
           </button>
 
@@ -2712,12 +3032,24 @@ export default function App() {
                   padding: 6,
                   borderRadius: 6,
                   border: '1px solid #d1d5db',
-                  fontSize: 12
+                  fontSize: 12,
+                  marginBottom: 12
                 }}
               >
                 <option value="overwrite">Overwrite cloud with offline edits</option>
                 <option value="keep_cloud">Discard offline edits &amp; keep cloud</option>
               </select>
+
+              <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 10 }}>
+                <button
+                  type="button"
+                  disabled={globalSignOutBusy}
+                  onClick={handleSignOutAllAccounts}
+                  style={styles.signOutAllBtn}
+                >
+                  {globalSignOutBusy ? 'Signing out all...' : 'Sign out on all accounts'}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -2871,7 +3203,12 @@ export default function App() {
 
       {showMoreSettings && primarySelectedNote && (
         <div
-          style={styles.moreSettingsPopover}
+          style={{
+            ...styles.moreSettingsPopover,
+            left: isMobile ? 12 : 260,
+            right: isMobile ? 12 : 'auto',
+            width: isMobile ? 'auto' : 230
+          }}
           onClick={(e) => e.stopPropagation()}
         >
           <div style={{ fontWeight: 700, fontSize: 12, color: '#374151', marginBottom: 8 }}>
@@ -3880,28 +4217,26 @@ const styles = {
     backgroundColor: '#ffffff',
     color: '#1f2937',
     fontFamily: 'system-ui, -apple-system, sans-serif',
-    overflowX: 'hidden',
     boxSizing: 'border-box'
   },
   singleLayerHero: {
     display: 'flex',
     flexDirection: 'row',
-    flexWrap: 'nowrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderRadius: 16,
     backgroundColor: '#ffffff',
     border: '1px solid #fbcfe8',
     width: '100%',
-    padding: '12px 18px',
+    padding: '18px 20px',
     gap: 16,
     boxSizing: 'border-box'
   },
   dottedSideCanvas: {
-    flex: '0 1 250px',
-    minWidth: 180,
-    height: 124,
-    padding: 12,
+    flex: '0 0 auto',
+    width: 190,
+    minHeight: 86,
+    padding: 7,
     borderRadius: 12,
     border: '1px solid #e5e7eb',
     backgroundColor: '#ffffff',
@@ -3910,19 +4245,18 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    boxSizing: 'border-box',
-    overflow: 'hidden'
+    boxSizing: 'border-box'
   },
   miniBoardNote: {
-    width: '78%',
-    height: '78%',
-    padding: '6px 8px',
+    width: '100%',
+    minHeight: 70,
+    padding: '4px 6px 6px',
     borderRadius: 6,
     boxShadow: '0 4px 10px rgba(0,0,0,0.12)',
     display: 'flex',
     flexDirection: 'column',
-    overflow: 'hidden',
-    fontFamily: 'system-ui, sans-serif'
+    fontFamily: 'system-ui, sans-serif',
+    boxSizing: 'border-box'
   },
   miniBoardNoteBar: {
     display: 'flex',
@@ -3936,14 +4270,13 @@ const styles = {
   },
   miniBoardNoteBody: {
     margin: 0,
-    padding: '3px 4px',
-    fontSize: 11.5,
+    padding: '4px 4px 1px',
+    fontSize: 11,
     fontWeight: 600,
     color: '#1f2937',
     lineHeight: 1.25,
     textAlign: 'left',
-    overflow: 'hidden',
-    flex: 1
+    wordBreak: 'break-word'
   },
   centerHeroTitleWrap: {
     flex: '1 1 auto',
@@ -3960,27 +4293,22 @@ const styles = {
   },
   lightningWordmark: {
     margin: 0,
-    fontSize: 58,
+    fontSize: 56,
     fontFamily: "'Orbitron', 'Audiowide', 'Trebuchet MS', sans-serif",
     fontWeight: 900,
     fontStyle: 'italic',
-    lineHeight: 1.25,
+    lineHeight: 1.2,
     paddingBottom: 6,
     letterSpacing: '0.03em',
-    background: 'linear-gradient(105deg, #e11d48 0%, #db2777 55%, #c026d3 100%)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent',
-    whiteSpace: 'nowrap'
+    color: '#be185d'
   },
   heroTaglineCaps: {
     marginTop: 5,
     fontSize: 10.5,
     fontWeight: 800,
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
+    letterSpacing: '0.05em',
     color: '#be185d',
-    textAlign: 'center',
-    whiteSpace: 'nowrap'
+    textAlign: 'center'
   },
   mainBodyRow: {
     display: 'flex',
@@ -3993,7 +4321,7 @@ const styles = {
   leftColumn: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 16,
+    gap: 14,
     minWidth: 0
   },
   rightColumn: {
@@ -4004,10 +4332,11 @@ const styles = {
     backgroundColor: '#ffffff',
     border: '1px solid #fbcfe8',
     borderRadius: 16,
-    padding: 18,
+    padding: 16,
     display: 'flex',
     flexDirection: 'column',
-    gap: 12
+    gap: 12,
+    boxSizing: 'border-box'
   },
   showcaseTopBar: {
     display: 'flex',
@@ -4035,7 +4364,7 @@ const styles = {
     transition: 'all 0.25s ease'
   },
   showcaseWhiteDottedBox: {
-    height: 168,
+    height: 164,
     borderRadius: 12,
     backgroundColor: '#ffffff',
     backgroundImage: 'radial-gradient(#d1d5db 1px, transparent 1px)',
@@ -4055,7 +4384,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 24,
+    gap: 22,
     position: 'relative'
   },
   robotBoardNoteYellow: {
@@ -4115,9 +4444,11 @@ const styles = {
     backgroundColor: '#ffffff',
     border: '1.5px solid #f472b6',
     borderRadius: 12,
-    padding: '10px 20px',
+    padding: '10px 18px',
     textAlign: 'center',
-    boxShadow: '0 6px 16px rgba(244, 114, 182, 0.15)'
+    boxShadow: '0 6px 16px rgba(244, 114, 182, 0.15)',
+    maxWidth: '100%',
+    boxSizing: 'border-box'
   },
   demoZoomBadge: {
     display: 'inline-block',
@@ -4134,7 +4465,7 @@ const styles = {
     fontWeight: 800,
     fontSize: 22,
     color: '#1f2937',
-    minHeight: 36,
+    minHeight: 34,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center'
@@ -4161,7 +4492,8 @@ const styles = {
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5
+    gap: 5,
+    flexShrink: 0
   },
   demoDeviceLabel: {
     fontSize: 11.5,
@@ -4195,7 +4527,8 @@ const styles = {
     backgroundColor: '#fff1f5',
     padding: '2px 8px',
     borderRadius: 999,
-    border: '1px solid #fbcfe8'
+    border: '1px solid #fbcfe8',
+    whiteSpace: 'nowrap'
   },
   slideTextBlock: {
     display: 'flex',
@@ -4229,7 +4562,9 @@ const styles = {
     backgroundColor: '#ffffff',
     border: '1px solid #fbcfe8',
     borderRadius: 16,
-    padding: '16px 18px'
+    padding: '14px 16px',
+    width: '100%',
+    boxSizing: 'border-box'
   },
   aboutTitle: {
     margin: '0 0 6px',
@@ -4239,9 +4574,12 @@ const styles = {
   },
   aboutText: {
     margin: 0,
+    width: '100%',
+    maxWidth: '100%',
     fontSize: 14,
     lineHeight: 1.55,
-    color: '#374151'
+    color: '#374151',
+    boxSizing: 'border-box'
   },
   loginBox: {
     width: '100%',
@@ -4251,7 +4589,8 @@ const styles = {
     padding: 24,
     display: 'flex',
     flexDirection: 'column',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    boxSizing: 'border-box'
   },
   loginTitle: {
     margin: '0 0 6px',
@@ -4272,7 +4611,9 @@ const styles = {
     backgroundColor: '#ffffff',
     color: '#111827',
     fontSize: 14,
-    outline: 'none'
+    outline: 'none',
+    width: '100%',
+    boxSizing: 'border-box'
   },
   forgotLinkBtn: {
     background: 'none',
@@ -4292,7 +4633,8 @@ const styles = {
     borderRadius: 9,
     cursor: 'pointer',
     fontWeight: 700,
-    fontSize: 14
+    fontSize: 14,
+    width: '100%'
   },
   pinkGoogleBtn: {
     width: '100%',
@@ -4306,6 +4648,17 @@ const styles = {
     fontWeight: 700,
     fontSize: 14
   },
+  signOutAllBtn: {
+    width: '100%',
+    padding: '8px 10px',
+    borderRadius: 7,
+    border: '1px solid #fecaca',
+    backgroundColor: '#fef2f2',
+    color: '#b91c1c',
+    fontWeight: 700,
+    fontSize: 12,
+    cursor: 'pointer'
+  },
   footerBar: {
     textAlign: 'center',
     fontSize: 12.5,
@@ -4314,27 +4667,6 @@ const styles = {
     padding: '10px 12px',
     borderTop: '1px solid #fce7f3',
     backgroundColor: '#ffffff'
-  },
-  input: {
-    padding: '10px 12px',
-    borderRadius: 6,
-    border: '1px solid #d1d5db',
-    fontSize: 14
-  },
-  primaryBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#2563eb',
-    color: '#fff',
-    border: 'none',
-    padding: '7px 12px',
-    borderRadius: 6,
-    cursor: 'pointer',
-    fontWeight: 600,
-    fontSize: 13,
-    flexShrink: 0
   },
   iconOnlyBtn: {
     display: 'inline-flex',
@@ -4414,17 +4746,6 @@ const styles = {
     cursor: 'pointer',
     padding: 0,
     flexShrink: 0
-  },
-  googleBtn: {
-    width: '100%',
-    marginTop: 10,
-    padding: '8px 14px',
-    borderRadius: 6,
-    border: '1px solid #d1d5db',
-    backgroundColor: '#fff',
-    cursor: 'pointer',
-    fontWeight: 600,
-    fontSize: 14
   },
   tabStrip: {
     display: 'flex',
@@ -4536,7 +4857,7 @@ const styles = {
     borderRadius: 10,
     boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
     zIndex: 120,
-    width: 240,
+    width: 248,
     border: '1px solid #e5e7eb'
   },
   moreSettingsPopover: {
